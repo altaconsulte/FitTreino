@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
@@ -33,23 +35,28 @@ class AppFlowTest {
     @Test
     fun runsAWorkoutFromStartToSummary() {
         tap("btn_execute_workout_treino-a-peito-triceps")
-        rule.onNodeWithTag("set_row_1").assertIsOff().performClick()
-        rule.onNodeWithTag("set_row_1").assertIsOn()
-        rule.onNodeWithTag("rest_timer").assertIsDisplayed()
-        rule.onNodeWithText("Pular").performClick()
-        rule.onNodeWithTag("rest_timer").assertDoesNotExist()
+        rule.onNodeWithTag("input_reps_0-0").performTextInput("9")
+        rule.onNodeWithTag("input_carga_0-0").performTextInput("52,5")
+        rule.onNodeWithTag("set_check_0-0").assertIsOff().performClick()
+        rule.onNodeWithTag("set_check_0-0").assertIsOn()
+        rule.onNodeWithTag("rest_notice").assertIsDisplayed()
+        rule.onNodeWithText("Ok").performClick()
+        rule.onNodeWithTag("rest_notice").assertDoesNotExist()
 
-        tap("btn_next_exercise")
-        rule.onNodeWithText("Supino Inclinado com Halteres").assertIsDisplayed()
+        // Todos os exercícios estão na mesma lista
+        val list = rule.onNodeWithTag("workout_exercise_list")
+        list.performScrollToNode(hasText("Tríceps Corda no Pulley"))
+        rule.onNodeWithText("Tríceps Corda no Pulley").assertIsDisplayed()
 
-        // Finalizar antes da hora permite voltar sem perder o progresso
-        tap("btn_finish_workout_early")
+        // Finalizar antes da hora permite voltar sem perder o que foi digitado
+        tap("btn_finish_workout")
         rule.onNodeWithText("1 de 19").assertIsDisplayed()
         rule.onNodeWithText("Continuar treinando").performClick()
-        tap("btn_prev_exercise")
-        rule.onNodeWithTag("set_row_1").assertIsOn()
+        list.performScrollToIndex(0)
+        rule.onNodeWithTag("input_reps_0-0").assertTextEquals("9")
+        rule.onNodeWithTag("input_carga_0-0").assertTextEquals("52,5")
 
-        tap("btn_finish_workout_early")
+        tap("btn_finish_workout")
         tap("btn_close_finished_summary")
         rule.onNodeWithTag("fab_add_workout").assertIsDisplayed()
     }

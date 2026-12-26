@@ -15,6 +15,7 @@ import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.SetEntry
 import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
 import com.example.util.formatCarga
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/** Regressões de estabilidade: dados corrompidos, importação, QR Code e cronômetro. */
+/** Regressões de estabilidade: dados corrompidos, importação, QR Code e sessão de treino. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StabilityTest {
@@ -166,34 +167,42 @@ class StabilityTest {
 
     // --- ViewModel ---
 
-    private fun advance(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
-
     @Test
-    fun restTimerCountsDownAndNeverGoesNegative() {
+    fun eachSetKeepsItsOwnRepsAndWeight() {
         val vm = FitTreinoViewModel(app)
-        vm.startRestTimer(20)
-        advance(5_000)
-        assertEquals(15, vm.restSecondsRemaining.value)
+        vm.startWorkoutSession(vm.repository.workouts.value.first())
+        vm.updateSetEntry(0, 0, SetEntry(reps = "10", carga = "50"))
+        vm.updateSetEntry(0, 1, SetEntry(reps = "8", carga = "52,5"))
+        vm.toggleSetCompleted(0, 0, 90)
 
-        vm.addRestTime(-15)
-        advance(3_000)
-        assertEquals(0, vm.restSecondsRemaining.value)
-        assertFalse(vm.isRestTimerActive.value)
+        val entries = vm.activeSession.value!!.setEntries
+        assertEquals(SetEntry("10", "50"), entries["0-0"])
+        assertEquals(SetEntry("8", "52,5"), entries["0-1"])
+        assertNull(entries["1-0"])
     }
 
     @Test
-    fun resumingTwiceDoesNotSpeedUpTheTimer() {
+    fun restNoticeStaysUntilTheUserMovesOn() {
         val vm = FitTreinoViewModel(app)
-        vm.startRestTimer(60)
-        advance(10_000)
-        vm.pauseRestTimer()
-        advance(10_000)
-        assertEquals(50, vm.restSecondsRemaining.value)
+        vm.startWorkoutSession(vm.repository.workouts.value.first())
+        vm.toggleSetCompleted(0, 0, 90)
+        ShadowLooper.idleMainLooper(5, TimeUnit.MINUTES)
+        assertEquals(90, vm.restNotice.value)
 
-        vm.resumeRestTimer()
-        vm.resumeRestTimer()
-        advance(10_000)
-        assertEquals(40, vm.restSecondsRemaining.value)
+        vm.toggleSetCompleted(0, 0, 90) // desmarcar retira o aviso
+        assertNull(vm.restNotice.value)
+    }
+
+    @Test
+    fun lastSetDoesNotAskForRest() {
+        val vm = FitTreinoViewModel(app)
+        vm.startWorkoutSession(
+            Workout(nome = "Curto", exercicios = listOf(WorkoutExerciseRef("ex-supino-reto", seriesOverride = 2)))
+        )
+        vm.toggleSetCompleted(0, 0, 90)
+        assertEquals(90, vm.restNotice.value)
+        vm.toggleSetCompleted(0, 1, 90)
+        assertNull(vm.restNotice.value)
     }
 
     @Test
