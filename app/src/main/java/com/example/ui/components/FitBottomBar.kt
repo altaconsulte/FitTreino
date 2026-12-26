@@ -2,11 +2,11 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,7 +25,7 @@ import com.example.ui.BottomTab
 
 private fun BottomTab.icon(selected: Boolean): ImageVector = when (this) {
     BottomTab.EXERCICIOS -> if (selected) Icons.Filled.FitnessCenter else Icons.Outlined.FitnessCenter
-    BottomTab.TREINOS -> if (selected) Icons.Filled.PlayCircle else Icons.Outlined.PlayCircleOutline
+    BottomTab.TREINOS -> if (selected) Icons.AutoMirrored.Filled.ListAlt else Icons.AutoMirrored.Outlined.ListAlt
     BottomTab.COMPARTILHAR -> if (selected) Icons.Filled.Share else Icons.Outlined.Share
 }
 

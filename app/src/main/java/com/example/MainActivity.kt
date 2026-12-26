@@ -28,12 +28,12 @@ import com.example.ui.components.FitBottomBar
 import com.example.ui.components.FitFab
 import com.example.ui.components.FitTopAppBar
 import com.example.ui.components.SettingsBackupDialog
-import com.example.ui.screens.ActiveWorkoutPlayerScreen
 import com.example.ui.screens.ExerciseEditorScreen
 import com.example.ui.screens.ExercisesScreen
 import com.example.ui.screens.ReplaceExerciseScreen
 import com.example.ui.screens.ShareScreen
 import com.example.ui.screens.WorkoutEditorScreen
+import com.example.ui.screens.WorkoutViewScreen
 import com.example.ui.screens.WorkoutsScreen
 import com.example.ui.theme.FitTreinoTheme
 import com.example.ui.theme.isDark
@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val currentTab by viewModel.currentTab.collectAsState()
-    val activeSession by viewModel.activeSession.collectAsState()
+    val viewingWorkout by viewModel.viewingWorkout.collectAsState()
     val showSettings by viewModel.showSettingsDialog.collectAsState()
     val showWorkoutEditor by viewModel.showWorkoutEditor.collectAsState()
     val showExerciseEditor by viewModel.showExerciseEditor.collectAsState()
@@ -87,13 +87,13 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
         }
     }
 
-    val session = activeSession
+    val workoutInView = viewingWorkout
     val exerciseToReplace = pendingDelete.takeIf { showReplacePicker }
     when {
-        session != null -> ActiveWorkoutPlayerScreen(
-            session = session,
-            viewModel = viewModel,
-            snackbarHostState = snackbarHostState
+        workoutInView != null -> WorkoutViewScreen(
+            workout = workoutInView,
+            exercises = exercises,
+            onClose = { viewModel.closeWorkoutView() }
         )
 
         showWorkoutEditor -> WorkoutEditorScreen(

@@ -16,9 +16,7 @@ import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
-import com.example.util.VibrationHelper
 import com.example.util.readTextLimited
-import com.example.util.seriesFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -40,19 +38,6 @@ enum class BottomTab(val title: String) {
     TREINOS("Treinos"),
     COMPARTILHAR("Compartilhar")
 }
-
-/** O que foi feito em uma série. Em branco significa "conforme o planejado". */
-data class SetEntry(
-    val reps: String = "",
-    val carga: String = ""
-)
-
-data class ActiveWorkoutSession(
-    val workout: Workout,
-    val completedSets: Map<String, Boolean> = emptyMap(), // key: "$exerciseIndex-$setIndex"
-    val setEntries: Map<String, SetEntry> = emptyMap(), // mesma chave de completedSets
-    val startTimeMillis: Long = System.currentTimeMillis()
-)
 
 class FitTreinoViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -90,6 +75,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             val matchesQuery = query.isBlank() || 
                 exercise.nome.contains(query, ignoreCase = true) ||
                 exercise.grupoMuscular.displayName.contains(query, ignoreCase = true) ||
+                exercise.maquina.contains(query, ignoreCase = true) ||
                 exercise.observacoes.contains(query, ignoreCase = true)
             matchesFilter && matchesQuery
         }
@@ -135,24 +121,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _workoutPendingDelete = MutableStateFlow<Workout?>(null)
     val workoutPendingDelete: StateFlow<Workout?> = _workoutPendingDelete.asStateFlow()
 
-    // Active Workout Player ("Executar Treino")
-    private val _activeSession = MutableStateFlow<ActiveWorkoutSession?>(null)
-    val activeSession: StateFlow<ActiveWorkoutSession?> = _activeSession.asStateFlow()
-
-    // Aviso de intervalo: segundos sugeridos, ou null quando não há aviso. Não há contagem regressiva.
-    private val _restNotice = MutableStateFlow<Int?>(null)
-    val restNotice: StateFlow<Int?> = _restNotice.asStateFlow()
-
-    // Workout Finished Modal
-    private val _workoutFinishedSummary = MutableStateFlow<WorkoutSummary?>(null)
-    val workoutFinishedSummary: StateFlow<WorkoutSummary?> = _workoutFinishedSummary.asStateFlow()
-
-    data class WorkoutSummary(
-        val workoutName: String,
-        val durationMinutes: Int,
-        val completedSetsCount: Int,
-        val totalSetsCount: Int
-    )
+    // Visualização do treino, somente leitura
+    private val _viewingWorkout = MutableStateFlow<Workout?>(null)
+    val viewingWorkout: StateFlow<Workout?> = _viewingWorkout.asStateFlow()
 
     // Sharing & Import
     private val shareWorkoutId = MutableStateFlow<String?>(null)
@@ -439,79 +410,14 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // --- Active Workout Player ("Executar Treino") ---
+    // --- Visualização ---
 
-    fun startWorkoutSession(workout: Workout) {
-        if (workout.exercicios.isEmpty()) {
-            postFeedback("Este treino não possui exercícios cadastrados.")
-            return
-        }
-        _activeSession.value = ActiveWorkoutSession(workout = workout)
-        _workoutFinishedSummary.value = null
-        dismissRestNotice()
+    fun openWorkoutView(workout: Workout) {
+        _viewingWorkout.value = workout
     }
 
-    fun endWorkoutSession() {
-        _activeSession.value = null
-        dismissRestNotice()
-        _workoutFinishedSummary.value = null
-    }
-
-    fun updateSetEntry(exerciseIndex: Int, setIndex: Int, entry: SetEntry) {
-        val session = _activeSession.value ?: return
-        _activeSession.value = session.copy(
-            setEntries = session.setEntries + ("$exerciseIndex-$setIndex" to entry)
-        )
-    }
-
-    fun toggleSetCompleted(exerciseIndex: Int, setIndex: Int, restSeconds: Int) {
-        val session = _activeSession.value ?: return
-        val key = "$exerciseIndex-$setIndex"
-        val done = session.completedSets[key] != true
-        val updated = session.copy(completedSets = session.completedSets + (key to done))
-        _activeSession.value = updated
-
-        VibrationHelper.vibrateClick(getApplication())
-
-        // Depois da última série não há mais intervalo a fazer
-        val hasMoreSets = updated.completedSets.values.count { it } < totalSetsOf(updated.workout)
-        _restNotice.value = restSeconds.takeIf { done && it > 0 && hasMoreSets }
-    }
-
-    fun dismissRestNotice() {
-        _restNotice.value = null
-    }
-
-    private fun totalSetsOf(workout: Workout): Int {
-        val exerciseMap = repository.exercises.value.associateBy { it.id }
-        return workout.exercicios.sumOf { it.seriesFor(exerciseMap[it.exercicioId]) }
-    }
-
-    fun finishWorkout() {
-        val session = _activeSession.value ?: return
-        val elapsedMillis = System.currentTimeMillis() - session.startTimeMillis
-        val durationMins = (elapsedMillis / 60000).toInt().coerceAtLeast(1)
-
-        val totalSets = totalSetsOf(session.workout)
-        val completedCount = session.completedSets.values.count { it }
-
-        _workoutFinishedSummary.value = WorkoutSummary(
-            workoutName = session.workout.nome,
-            durationMinutes = durationMins,
-            completedSetsCount = completedCount,
-            totalSetsCount = totalSets
-        )
-        dismissRestNotice()
-    }
-
-    /** Volta ao treino quando ele foi finalizado antes da hora. */
-    fun resumeWorkoutSession() {
-        _workoutFinishedSummary.value = null
-    }
-
-    fun dismissWorkoutFinished() {
-        _workoutFinishedSummary.value = null
-        _activeSession.value = null
+    fun closeWorkoutView() {
+        _viewingWorkout.value = null
     }
 
     // --- Sharing & Package Creation ---

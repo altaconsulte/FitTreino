@@ -44,17 +44,18 @@ import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
 import com.example.ui.components.SecondaryButton
-import com.example.util.cargaLabel
 import com.example.util.plural
 
-fun Exercise.shortSummary(): String = "${grupoMuscular.displayName} · $series × $repeticoes"
+fun Exercise.shortSummary(): String = 
+    listOf(grupoMuscular.displayName, maquina).filter { it.isNotBlank() }.joinToString(" · ")
 
 fun List<Exercise>.matching(query: String): List<Exercise> {
     val term = query.trim()
     if (term.isEmpty()) return this
     return filter {
         it.nome.contains(term, ignoreCase = true) ||
-            it.grupoMuscular.displayName.contains(term, ignoreCase = true)
+            it.grupoMuscular.displayName.contains(term, ignoreCase = true) ||
+            it.maquina.contains(term, ignoreCase = true)
     }
 }
 
@@ -263,7 +264,7 @@ fun ExerciseCard(
             ) {
                 Text(text = exercise.nome, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "${exercise.shortSummary()} · ${cargaLabel(exercise.carga)} · ${exercise.descansoSegundos}s",
+                    text = exercise.shortSummary(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

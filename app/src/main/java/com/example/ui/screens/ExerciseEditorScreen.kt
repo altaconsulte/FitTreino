@@ -3,11 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,16 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
 import com.example.model.MuscleGroup
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.PrimaryButton
-import com.example.util.Limits
-import com.example.util.formatCarga
-import com.example.util.parseCarga
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,10 +45,7 @@ fun ExerciseEditorScreen(
 
     var nome by rememberSaveable { mutableStateOf(initial?.nome.orEmpty()) }
     var grupo by rememberSaveable { mutableStateOf(initial?.grupoMuscular ?: MuscleGroup.PEITO) }
-    var series by rememberSaveable { mutableStateOf((initial?.series ?: 3).toString()) }
-    var reps by rememberSaveable { mutableStateOf(initial?.repeticoes ?: "10-12") }
-    var carga by rememberSaveable { mutableStateOf(initial?.carga?.formatCarga().orEmpty()) }
-    var descanso by rememberSaveable { mutableStateOf((initial?.descansoSegundos ?: 60).toString()) }
+    var maquina by rememberSaveable { mutableStateOf(initial?.maquina.orEmpty()) }
     var observacoes by rememberSaveable { mutableStateOf(initial?.observacoes.orEmpty()) }
 
     var groupExpanded by remember { mutableStateOf(false) }
@@ -74,10 +65,7 @@ fun ExerciseEditorScreen(
                 id = initial?.id ?: UUID.randomUUID().toString(),
                 nome = cleanName,
                 grupoMuscular = grupo,
-                series = (series.toIntOrNull() ?: 3).coerceIn(Limits.SERIES),
-                repeticoes = reps.trim().ifEmpty { "10" },
-                carga = parseCarga(carga),
-                descansoSegundos = (descanso.toIntOrNull() ?: 60).coerceIn(Limits.DESCANSO_SEGUNDOS),
+                maquina = maquina.trim(),
                 observacoes = observacoes.trim()
             )
         )
@@ -154,46 +142,33 @@ fun ExerciseEditorScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ShortField(series, { text -> series = text.filter { it.isDigit() }.take(2) }, "Séries", KeyboardType.Number, "input_exercise_sets", Modifier.weight(1f))
-                ShortField(reps, { reps = it }, "Repetições", KeyboardType.Text, "input_exercise_reps", Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ShortField(carga, { carga = it }, "Carga (kg)", KeyboardType.Decimal, "input_exercise_weight", Modifier.weight(1f))
-                ShortField(descanso, { text -> descanso = text.filter { it.isDigit() }.take(4) }, "Descanso (s)", KeyboardType.Number, "input_exercise_rest", Modifier.weight(1f))
-            }
+            OutlinedTextField(
+                value = maquina,
+                onValueChange = { maquina = it },
+                label = { Text("Máquina ou equipamento") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_exercise_machine")
+            )
 
             OutlinedTextField(
                 value = observacoes,
                 onValueChange = { observacoes = it },
-                label = { Text("Observações (opcional)") },
-                minLines = 3,
-                maxLines = 6,
+                label = { Text("Como fazer") },
+                minLines = 4,
+                maxLines = 10,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_exercise_notes")
             )
+            Text(
+                text = "Séries, repetições, peso e intervalo são definidos ao montar cada treino.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
-}
-
-@Composable
-private fun ShortField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    keyboardType: KeyboardType,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier.testTag(testTag)
-    )
 }
