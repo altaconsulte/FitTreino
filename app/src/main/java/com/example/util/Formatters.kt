@@ -31,9 +31,6 @@ fun Double?.sanitizeCarga(): Double? =
 fun cargaLabel(carga: Double?): String =
     if (carga != null && carga > 0) "${carga.formatCarga()} kg" else "Livre"
 
-fun formatClock(totalSeconds: Int): String =
-    String.format(Locale.ROOT, "%d:%02d", totalSeconds / 60, totalSeconds % 60)
-
 fun plural(count: Int, singular: String, plural: String): String =
     "$count ${if (count == 1) singular else plural}"
 

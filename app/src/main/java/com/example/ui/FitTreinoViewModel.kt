@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ConflictAction
@@ -21,9 +20,7 @@ import com.example.util.VibrationHelper
 import com.example.util.readTextLimited
 import com.example.util.seriesFor
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,10 +41,16 @@ enum class BottomTab(val title: String) {
     COMPARTILHAR("Compartilhar")
 }
 
+/** O que foi feito em uma série. Em branco significa "conforme o planejado". */
+data class SetEntry(
+    val reps: String = "",
+    val carga: String = ""
+)
+
 data class ActiveWorkoutSession(
     val workout: Workout,
-    val currentExerciseIndex: Int = 0,
     val completedSets: Map<String, Boolean> = emptyMap(), // key: "$exerciseIndex-$setIndex"
+    val setEntries: Map<String, SetEntry> = emptyMap(), // mesma chave de completedSets
     val startTimeMillis: Long = System.currentTimeMillis()
 )
 
@@ -136,18 +139,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _activeSession = MutableStateFlow<ActiveWorkoutSession?>(null)
     val activeSession: StateFlow<ActiveWorkoutSession?> = _activeSession.asStateFlow()
 
-    // Rest Countdown Timer
-    private val _restSecondsTotal = MutableStateFlow(60)
-    val restSecondsTotal: StateFlow<Int> = _restSecondsTotal.asStateFlow()
-
-    private val _restSecondsRemaining = MutableStateFlow(0)
-    val restSecondsRemaining: StateFlow<Int> = _restSecondsRemaining.asStateFlow()
-
-    private val _isRestTimerActive = MutableStateFlow(false)
-    val isRestTimerActive: StateFlow<Boolean> = _isRestTimerActive.asStateFlow()
-
-    private var restTimerJob: Job? = null
-    private var restEndsAt = 0L // SystemClock.elapsedRealtime()
+    // Aviso de intervalo: segundos sugeridos, ou null quando não há aviso. Não há contagem regressiva.
+    private val _restNotice = MutableStateFlow<Int?>(null)
+    val restNotice: StateFlow<Int?> = _restNotice.asStateFlow()
 
     // Workout Finished Modal
     private val _workoutFinishedSummary = MutableStateFlow<WorkoutSummary?>(null)
@@ -454,100 +448,43 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         }
         _activeSession.value = ActiveWorkoutSession(workout = workout)
         _workoutFinishedSummary.value = null
-        stopRestTimer()
+        dismissRestNotice()
     }
 
     fun endWorkoutSession() {
         _activeSession.value = null
-        stopRestTimer()
+        dismissRestNotice()
         _workoutFinishedSummary.value = null
     }
 
-    fun nextExercise() {
+    fun updateSetEntry(exerciseIndex: Int, setIndex: Int, entry: SetEntry) {
         val session = _activeSession.value ?: return
-        if (session.currentExerciseIndex < session.workout.exercicios.size - 1) {
-            _activeSession.value = session.copy(currentExerciseIndex = session.currentExerciseIndex + 1)
-        }
-    }
-
-    fun prevExercise() {
-        val session = _activeSession.value ?: return
-        if (session.currentExerciseIndex > 0) {
-            _activeSession.value = session.copy(currentExerciseIndex = session.currentExerciseIndex - 1)
-        }
+        _activeSession.value = session.copy(
+            setEntries = session.setEntries + ("$exerciseIndex-$setIndex" to entry)
+        )
     }
 
     fun toggleSetCompleted(exerciseIndex: Int, setIndex: Int, restSeconds: Int) {
         val session = _activeSession.value ?: return
         val key = "$exerciseIndex-$setIndex"
-        val currentDone = session.completedSets[key] == true
-        val newDone = !currentDone
-        val updatedMap = session.completedSets.toMutableMap()
-        updatedMap[key] = newDone
-        _activeSession.value = session.copy(completedSets = updatedMap)
+        val done = session.completedSets[key] != true
+        val updated = session.copy(completedSets = session.completedSets + (key to done))
+        _activeSession.value = updated
 
         VibrationHelper.vibrateClick(getApplication())
 
-        if (newDone && restSeconds > 0) {
-            startRestTimer(restSeconds)
-        }
+        // Depois da última série não há mais intervalo a fazer
+        val hasMoreSets = updated.completedSets.values.count { it } < totalSetsOf(updated.workout)
+        _restNotice.value = restSeconds.takeIf { done && it > 0 && hasMoreSets }
     }
 
-    fun startRestTimer(seconds: Int) {
-        if (seconds <= 0) return
-        _restSecondsTotal.value = seconds
-        _restSecondsRemaining.value = seconds
-        runRestTimer()
+    fun dismissRestNotice() {
+        _restNotice.value = null
     }
 
-    // Conta a partir do horário de término: atrasos do sistema não acumulam e o valor nunca fica negativo.
-    private fun runRestTimer() {
-        restTimerJob?.cancel()
-        restEndsAt = SystemClock.elapsedRealtime() + _restSecondsRemaining.value * 1000L
-        _isRestTimerActive.value = true
-        restTimerJob = viewModelScope.launch {
-            while (true) {
-                val left = restEndsAt - SystemClock.elapsedRealtime()
-                if (left <= 0) break
-                _restSecondsRemaining.value = ((left + 999) / 1000).toInt()
-                delay((left - 1) % 1000 + 1)
-            }
-            _restSecondsRemaining.value = 0
-            _isRestTimerActive.value = false
-            VibrationHelper.vibrateRestFinished(getApplication())
-            postFeedback("Descanso encerrado. Próxima série!")
-        }
-    }
-
-    fun pauseRestTimer() {
-        restTimerJob?.cancel()
-        _isRestTimerActive.value = false
-    }
-
-    fun resumeRestTimer() {
-        if (_restSecondsRemaining.value > 0 && !_isRestTimerActive.value) runRestTimer()
-    }
-
-    fun addRestTime(secondsToAdd: Int) {
-        val newTime = _restSecondsRemaining.value + secondsToAdd
-        if (newTime <= 0) {
-            stopRestTimer()
-            return
-        }
-        _restSecondsRemaining.value = newTime
-        _restSecondsTotal.value = maxOf(_restSecondsTotal.value, newTime)
-        if (_isRestTimerActive.value) runRestTimer()
-    }
-
-    fun skipRestTimer() {
-        stopRestTimer()
-    }
-
-    private fun stopRestTimer() {
-        restTimerJob?.cancel()
-        restTimerJob = null
-        _isRestTimerActive.value = false
-        _restSecondsRemaining.value = 0
+    private fun totalSetsOf(workout: Workout): Int {
+        val exerciseMap = repository.exercises.value.associateBy { it.id }
+        return workout.exercicios.sumOf { it.seriesFor(exerciseMap[it.exercicioId]) }
     }
 
     fun finishWorkout() {
@@ -555,8 +492,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         val elapsedMillis = System.currentTimeMillis() - session.startTimeMillis
         val durationMins = (elapsedMillis / 60000).toInt().coerceAtLeast(1)
 
-        val exerciseMap = repository.exercises.value.associateBy { it.id }
-        val totalSets = session.workout.exercicios.sumOf { it.seriesFor(exerciseMap[it.exercicioId]) }
+        val totalSets = totalSetsOf(session.workout)
         val completedCount = session.completedSets.values.count { it }
 
         _workoutFinishedSummary.value = WorkoutSummary(
@@ -565,7 +501,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             completedSetsCount = completedCount,
             totalSetsCount = totalSets
         )
-        stopRestTimer()
+        dismissRestNotice()
     }
 
     /** Volta ao treino quando ele foi finalizado antes da hora. */
