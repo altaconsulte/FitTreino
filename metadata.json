@@ -1,6 +1,6 @@
 {
   "name": "FitTreino",
-  "description": "Gerenciador de treinos e exercícios físicos com rotinas, cronômetro de descanso e compartilhamento.",
+  "description": "Gerenciador de treinos e exercícios físicos com montagem, visualização e compartilhamento de rotinas.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

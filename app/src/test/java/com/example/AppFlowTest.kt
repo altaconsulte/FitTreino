@@ -1,11 +1,11 @@
 package com.example
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,9 +13,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelProvider
+import com.example.ui.FitTreinoViewModel
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,32 +35,27 @@ class AppFlowTest {
 
     private fun tap(tag: String) = rule.onNodeWithTag(tag).performClick()
 
+    private val viewModel get() = ViewModelProvider(rule.activity)[FitTreinoViewModel::class.java]
+
+    // O AndroidX guarda o primeiro Application do processo, então os dados vazariam de um teste para outro
+    @Before
+    fun startFromDefaults() {
+        rule.runOnUiThread { viewModel.repository.resetToDefaults() }
+    }
+
     @Test
-    fun runsAWorkoutFromStartToSummary() {
-        tap("btn_execute_workout_treino-a-peito-triceps")
-        rule.onNodeWithTag("input_reps_0-0").performTextInput("9")
-        rule.onNodeWithTag("input_carga_0-0").performTextInput("52,5")
-        rule.onNodeWithTag("set_check_0-0").assertIsOff().performClick()
-        rule.onNodeWithTag("set_check_0-0").assertIsOn()
-        rule.onNodeWithTag("rest_notice").assertIsDisplayed()
-        rule.onNodeWithText("Ok").performClick()
-        rule.onNodeWithTag("rest_notice").assertDoesNotExist()
+    fun workoutViewShowsThePlanAndHasNoEditableField() {
+        tap("btn_view_workout_treino-a-peito-triceps")
+        rule.onNodeWithText("1. Supino Reto com Barra").assertIsDisplayed()
+        rule.onNodeWithText("50 kg").assertIsDisplayed()
+        rule.onNodeWithText("90s").assertIsDisplayed()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        rule.onAllNodes(isToggleable()).assertCountEquals(0)
 
-        // Todos os exercícios estão na mesma lista
-        val list = rule.onNodeWithTag("workout_exercise_list")
-        list.performScrollToNode(hasText("Tríceps Corda no Pulley"))
-        rule.onNodeWithText("Tríceps Corda no Pulley").assertIsDisplayed()
+        rule.onNodeWithTag("workout_view_list").performScrollToNode(hasText("6. Tríceps Corda no Pulley"))
+        rule.onNodeWithText("6. Tríceps Corda no Pulley").assertIsDisplayed()
 
-        // Finalizar antes da hora permite voltar sem perder o que foi digitado
-        tap("btn_finish_workout")
-        rule.onNodeWithText("1 de 19").assertIsDisplayed()
-        rule.onNodeWithText("Continuar treinando").performClick()
-        list.performScrollToIndex(0)
-        rule.onNodeWithTag("input_reps_0-0").assertTextEquals("9")
-        rule.onNodeWithTag("input_carga_0-0").assertTextEquals("52,5")
-
-        tap("btn_finish_workout")
-        tap("btn_close_finished_summary")
+        tap("btn_close_workout_view")
         rule.onNodeWithTag("fab_add_workout").assertIsDisplayed()
     }
 
@@ -80,9 +78,15 @@ class AppFlowTest {
         rule.onNodeWithTag("input_search_picker").performTextInput("afundo")
         rule.onNodeWithText("Afundo").performClick()
         tap("btn_confirm_exercise_picker")
+        rule.onNodeWithTag("input_ref_carga_0").performScrollTo().performTextInput("12,5")
+        rule.onNodeWithTag("input_ref_series_0").performTextReplacement("4")
         tap("btn_save_workout")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Treino C"))
+                rule.onNode(hasScrollAction()).performScrollToNode(hasText("Treino C"))
         rule.onNodeWithText("Treino C").assertIsDisplayed()
+        tap("btn_view_workout_" + viewModel.repository.workouts.value.first { it.nome == "Treino C" }.id)
+        rule.onNodeWithText("1. Afundo").assertIsDisplayed()
+        rule.onNodeWithText("4").assertIsDisplayed()
+        rule.onNodeWithText("12,5 kg").assertIsDisplayed()
     }
 
     @Test

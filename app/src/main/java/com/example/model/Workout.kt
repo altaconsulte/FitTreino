@@ -2,14 +2,21 @@ package com.example.model
 
 import java.util.UUID
 
+/** Um exercício dentro de um treino, com a prescrição própria daquele treino. */
 data class WorkoutExerciseRef(
     val exercicioId: String,
-    val seriesOverride: Int? = null,
-    val repeticoesOverride: String? = null,
-    val cargaOverride: Double? = null,
-    val descansoOverride: Int? = null,
-    val observacoesOverride: String? = null
-)
+    val series: Int = DEFAULT_SERIES,
+    val repeticoes: String = DEFAULT_REPETICOES,
+    val carga: Double? = null,
+    val descansoSegundos: Int = DEFAULT_DESCANSO,
+    val observacoes: String? = null
+) {
+    companion object {
+        const val DEFAULT_SERIES = 3
+        const val DEFAULT_REPETICOES = "10-12"
+        const val DEFAULT_DESCANSO = 60
+    }
+}
 
 data class Workout(
     val id: String = UUID.randomUUID().toString(),

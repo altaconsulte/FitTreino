@@ -1,7 +1,5 @@
 package com.example.util
 
-import com.example.model.Exercise
-import com.example.model.WorkoutExerciseRef
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -33,15 +31,3 @@ fun cargaLabel(carga: Double?): String =
 
 fun plural(count: Int, singular: String, plural: String): String =
     "$count ${if (count == 1) singular else plural}"
-
-// Valores efetivos de um exercício dentro de um treino (personalização > biblioteca > padrão)
-fun WorkoutExerciseRef.seriesFor(exercise: Exercise?): Int =
-    (seriesOverride ?: exercise?.series ?: 3).coerceIn(Limits.SERIES)
-
-fun WorkoutExerciseRef.repeticoesFor(exercise: Exercise?): String =
-    repeticoesOverride ?: exercise?.repeticoes ?: "10-12"
-
-fun WorkoutExerciseRef.cargaFor(exercise: Exercise?): Double? = cargaOverride ?: exercise?.carga
-
-fun WorkoutExerciseRef.descansoFor(exercise: Exercise?): Int =
-    (descansoOverride ?: exercise?.descansoSegundos ?: 60).coerceIn(Limits.DESCANSO_SEGUNDOS)

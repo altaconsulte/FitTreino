@@ -36,10 +36,25 @@ class FitTreinoRepository(context: Context) {
     }
 
     private fun loadData() {
-        _exercises.value = loadList(KEY_EXERCISES, JsonSerialization::exerciseFromJson)?.distinctBy { it.id }
+        val savedExercises = try {
+            JsonSerialization.indexById(JSONArray(prefs.getString(KEY_EXERCISES, null) ?: "[]"))
+        } catch (_: JSONException) {
+            emptyMap()
+        }
+
+        _exercises.value = loadList(KEY_EXERCISES) { JsonSerialization.exerciseFromJson(it) }?.distinctBy { it.id }
             ?: InitialData.getDefaultExercises().also(::saveExercisesToPrefs)
-        _workouts.value = loadList(KEY_WORKOUTS, JsonSerialization::workoutFromJson)?.distinctBy { it.id }
+        _workouts.value = loadList(KEY_WORKOUTS) { JsonSerialization.workoutFromJson(it, savedExercises) }?.distinctBy { it.id }
             ?: InitialData.getDefaultWorkouts().also(::saveWorkoutsToPrefs)
+
+        // Séries, repetições, carga e intervalo saíram do exercício e foram para o treino. Os dois lados
+        // são gravados juntos: salvar só o exercício apagaria valores de que o treino antigo ainda depende.
+        if (savedExercises.values.any(JsonSerialization::isLegacyExercise)) {
+            prefs.edit()
+                .putString(KEY_EXERCISES, exercisesToJson(_exercises.value))
+                .putString(KEY_WORKOUTS, workoutsToJson(_workouts.value))
+                .apply()
+        }
     }
 
     /**
@@ -64,16 +79,18 @@ class FitTreinoRepository(context: Context) {
         return items?.takeIf { it.isNotEmpty() || array?.length() == 0 }
     }
 
+    private fun exercisesToJson(list: List<Exercise>): String =
+        JSONArray(list.map(JsonSerialization::exerciseToJson)).toString()
+
+    private fun workoutsToJson(list: List<Workout>): String =
+        JSONArray(list.map(JsonSerialization::workoutToJson)).toString()
+
     private fun saveExercisesToPrefs(list: List<Exercise>) {
-        val array = JSONArray()
-        list.forEach { array.put(JsonSerialization.exerciseToJson(it)) }
-        prefs.edit().putString(KEY_EXERCISES, array.toString()).apply()
+        prefs.edit().putString(KEY_EXERCISES, exercisesToJson(list)).apply()
     }
 
     private fun saveWorkoutsToPrefs(list: List<Workout>) {
-        val array = JSONArray()
-        list.forEach { array.put(JsonSerialization.workoutToJson(it)) }
-        prefs.edit().putString(KEY_WORKOUTS, array.toString()).apply()
+        prefs.edit().putString(KEY_WORKOUTS, workoutsToJson(list)).apply()
     }
 
     // --- Exercises Operations ---
@@ -138,7 +155,12 @@ class FitTreinoRepository(context: Context) {
     fun replaceExerciseInWorkouts(oldExerciseId: String, newExerciseId: String) {
         val updatedWorkouts = _workouts.value.map { workout ->
             val updatedRefs = workout.exercicios.map { ref ->
-                if (ref.exercicioId == oldExerciseId) ref.copy(exercicioId = newExerciseId) else ref
+                if (ref.exercicioId == oldExerciseId) {
+                    // O peso e as anotações eram do exercício antigo e não servem para o novo
+                    ref.copy(exercicioId = newExerciseId, carga = null, observacoes = null)
+                } else {
+                    ref
+                }
             }
             workout.copy(exercicios = updatedRefs)
         }

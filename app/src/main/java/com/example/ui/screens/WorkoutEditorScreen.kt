@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,15 +40,12 @@ import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
 import com.example.model.WorkoutExerciseRef
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.components.CompactField
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.PrimaryButton
 import com.example.util.Limits
-import com.example.util.cargaFor
-import com.example.util.cargaLabel
 import com.example.util.formatCarga
 import com.example.util.parseCarga
-import com.example.util.repeticoesFor
-import com.example.util.seriesFor
 
 @Composable
 fun WorkoutEditorScreen(
@@ -182,78 +177,82 @@ fun WorkoutRefEditorItem(
     onUpdateRef: (WorkoutExerciseRef) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember(totalCount) { mutableStateOf(false) }
+    // O texto digitado fica separado do valor salvo, para o campo poder ficar vazio durante a edição
+    var series by remember(totalCount) { mutableStateOf(ref.series.toString()) }
+    var reps by remember(totalCount) { mutableStateOf(ref.repeticoes) }
+    var carga by remember(totalCount) { mutableStateOf(ref.carga?.formatCarga().orEmpty()) }
+    var descanso by remember(totalCount) { mutableStateOf(ref.descansoSegundos.toString()) }
 
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
-            Text(
-                text = exercise?.nome ?: "Exercício indisponível",
-                style = MaterialTheme.typography.titleSmall
-            )
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${ref.seriesFor(exercise)} × ${ref.repeticoesFor(exercise)} · ${cargaLabel(ref.cargaFor(exercise))}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = exercise?.nome ?: "Exercício indisponível",
+                    style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f)
-                )
-                ItemAction(
-                    icon = Icons.Default.Tune,
-                    description = "Personalizar séries, repetições e carga",
-                    highlighted = expanded,
-                    onClick = { expanded = !expanded }
                 )
                 ItemAction(Icons.Default.ArrowUpward, "Mover para cima", enabled = index > 0, onClick = onMoveUp)
                 ItemAction(Icons.Default.ArrowDownward, "Mover para baixo", enabled = index < totalCount - 1, onClick = onMoveDown)
                 ItemAction(Icons.Default.Close, "Remover do treino", onClick = onRemove)
             }
-
-            if (expanded) {
-                var series by remember { mutableStateOf(ref.seriesFor(exercise).toString()) }
-                var reps by remember { mutableStateOf(ref.repeticoesFor(exercise)) }
-                var carga by remember { mutableStateOf(ref.cargaFor(exercise)?.formatCarga().orEmpty()) }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(end = 8.dp, top = 4.dp, bottom = 12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = series,
-                        onValueChange = { text ->
-                            series = text.filter { it.isDigit() }.take(2)
-                            onUpdateRef(ref.copy(seriesOverride = series.toIntOrNull()?.coerceIn(Limits.SERIES)))
-                        },
-                        label = { Text("Séries") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = reps,
-                        onValueChange = {
-                            reps = it
-                            onUpdateRef(ref.copy(repeticoesOverride = it.trim().ifEmpty { null }))
-                        },
-                        label = { Text("Reps") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = carga,
-                        onValueChange = {
-                            carga = it
-                            onUpdateRef(ref.copy(cargaOverride = parseCarga(it)))
-                        },
-                        label = { Text("Kg") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
+                CompactField(
+                    label = "Séries",
+                    value = series,
+                    placeholder = WorkoutExerciseRef.DEFAULT_SERIES.toString(),
+                    onValueChange = { text ->
+                        series = text.filter { it.isDigit() }.trimStart('0').take(2)
+                        val value = series.toIntOrNull() ?: WorkoutExerciseRef.DEFAULT_SERIES
+                        onUpdateRef(ref.copy(series = value.coerceIn(Limits.SERIES)))
+                    },
+                    keyboardType = KeyboardType.Number,
+                    testTag = "input_ref_series_$index",
+                    modifier = Modifier.weight(1f)
+                )
+                CompactField(
+                    label = "Repetições",
+                    value = reps,
+                    placeholder = WorkoutExerciseRef.DEFAULT_REPETICOES,
+                    onValueChange = {
+                        reps = it.take(12)
+                        onUpdateRef(ref.copy(repeticoes = reps.trim().ifEmpty { WorkoutExerciseRef.DEFAULT_REPETICOES }))
+                    },
+                    keyboardType = KeyboardType.Text,
+                    testTag = "input_ref_reps_$index",
+                    modifier = Modifier.weight(1.2f)
+                )
+                CompactField(
+                    label = "Peso (kg)",
+                    value = carga,
+                    placeholder = "–",
+                    onValueChange = { text ->
+                        carga = text.filter { it.isDigit() || it == ',' || it == '.' }.take(6)
+                        onUpdateRef(ref.copy(carga = parseCarga(carga)))
+                    },
+                    keyboardType = KeyboardType.Decimal,
+                    testTag = "input_ref_carga_$index",
+                    modifier = Modifier.weight(1f)
+                )
+                CompactField(
+                    label = "Intervalo (s)",
+                    value = descanso,
+                    placeholder = WorkoutExerciseRef.DEFAULT_DESCANSO.toString(),
+                    onValueChange = { text ->
+                        descanso = text.filter { it.isDigit() }.take(4)
+                        val value = descanso.toIntOrNull() ?: WorkoutExerciseRef.DEFAULT_DESCANSO
+                        onUpdateRef(ref.copy(descansoSegundos = value.coerceIn(Limits.DESCANSO_SEGUNDOS)))
+                    },
+                    keyboardType = KeyboardType.Number,
+                    testTag = "input_ref_descanso_$index",
+                    modifier = Modifier.weight(1.2f)
+                )
             }
         }
     }
@@ -264,18 +263,13 @@ private fun ItemAction(
     icon: ImageVector,
     description: String,
     enabled: Boolean = true,
-    highlighted: Boolean = false,
     onClick: () -> Unit
 ) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = when {
-                highlighted -> MaterialTheme.colorScheme.primary
-                enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-                else -> MaterialTheme.colorScheme.outlineVariant
-            },
+            tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outlineVariant,
             modifier = Modifier.size(20.dp)
         )
     }

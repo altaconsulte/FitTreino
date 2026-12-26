@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,8 +42,6 @@ import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.util.plural
-import com.example.util.repeticoesFor
-import com.example.util.seriesFor
 
 private const val PREVIEW_COUNT = 3
 
@@ -60,7 +58,7 @@ fun WorkoutsScreen(
     Box(modifier = modifier.fillMaxSize()) {
         if (workouts.isEmpty()) {
             EmptyState(
-                icon = Icons.Outlined.PlayCircleOutline,
+                icon = Icons.AutoMirrored.Outlined.ListAlt,
                 title = "Nenhum treino ainda",
                 message = "Monte uma rotina com exercícios da sua biblioteca.",
                 action = {
@@ -82,7 +80,7 @@ fun WorkoutsScreen(
                     WorkoutCard(
                         workout = workout,
                         exerciseMap = exerciseMap,
-                        onExecute = { viewModel.startWorkoutSession(workout) },
+                        onView = { viewModel.openWorkoutView(workout) },
                         onEdit = { viewModel.openEditWorkout(workout) },
                         onDuplicate = { viewModel.duplicateWorkout(workout) },
                         onDelete = { viewModel.initiateDeleteWorkout(workout) },
@@ -112,7 +110,7 @@ fun WorkoutsScreen(
 fun WorkoutCard(
     workout: Workout,
     exerciseMap: Map<String, Exercise>,
-    onExecute: () -> Unit,
+    onView: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
@@ -125,7 +123,7 @@ fun WorkoutCard(
     }
     val summary = remember(items) {
         val groups = items.mapNotNull { it.second?.grupoMuscular?.displayName }.distinct()
-        val totalSets = items.sumOf { (ref, exercise) -> ref.seriesFor(exercise) }
+        val totalSets = items.sumOf { it.first.series }
         listOfNotNull(
             plural(items.size, "exercício", "exercícios"),
             plural(totalSets, "série", "séries"),
@@ -187,7 +185,7 @@ fun WorkoutCard(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "${ref.seriesFor(exercise)} × ${ref.repeticoesFor(exercise)}",
+                                text = "${ref.series} × ${ref.repeticoes}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -204,14 +202,14 @@ fun WorkoutCard(
             }
 
             PrimaryButton(
-                text = "Iniciar treino",
-                icon = Icons.Default.PlayArrow,
+                text = "Ver treino",
+                icon = Icons.Outlined.Visibility,
                 enabled = items.isNotEmpty(),
-                onClick = onExecute,
+                onClick = onView,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 20.dp)
-                    .testTag("btn_execute_workout_${workout.id}")
+                    .testTag("btn_view_workout_${workout.id}")
             )
         }
     }

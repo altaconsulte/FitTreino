@@ -80,7 +80,7 @@ class ExampleRobolectricTest {
 
     @Test
     fun testWorkoutSharePackageSerialization() {
-        val ex = Exercise(nome = "Supino Reto", grupoMuscular = MuscleGroup.PEITO, series = 4, repeticoes = "10")
+        val ex = Exercise(nome = "Supino Reto", grupoMuscular = MuscleGroup.PEITO)
         val workout = Workout(
             nome = "Treino Peito",
             exercicios = listOf(WorkoutExerciseRef(exercicioId = ex.id))

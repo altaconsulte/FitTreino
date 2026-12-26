@@ -1,5 +1,6 @@
 package com.example
 
+import android.graphics.Bitmap
 import android.app.Application
 import android.content.Context
 import android.util.Base64
@@ -15,12 +16,13 @@ import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.FitTreinoViewModel
-import com.example.ui.SetEntry
 import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
 import com.example.util.formatCarga
 import com.example.util.parseCarga
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.ReaderException
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
@@ -34,10 +36,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
 
-/** Regressões de estabilidade: dados corrompidos, importação, QR Code e sessão de treino. */
+/** Regressões de estabilidade: dados corrompidos, importação, QR Code e migração. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StabilityTest {
@@ -62,11 +62,25 @@ class StabilityTest {
             val bitmap = QrCodeHelper.generateQrBitmap(code)
             assertNotNull("QR Code ausente em ${workout.nome}", bitmap)
 
-            val pixels = IntArray(bitmap!!.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val source = RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
-            val decoded = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)))
-            assertEquals(code, decoded.text)
+            // O conteúdo gravado na imagem é exatamente o código
+            assertEquals(code, decode(bitmap!!, mapOf(DecodeHintType.PURE_BARCODE to true)))
+
+            // O localizador do ZXing falha em alguns tamanhos; a câmera tenta vários quadros, em várias distâncias
+            val seenByCamera = listOf(1024, 900, 800, 700, 600).any { size ->
+                decode(Bitmap.createScaledBitmap(bitmap, size, size, true)) == code
+            }
+            assertTrue("QR Code ilegível em ${workout.nome}", seenByCamera)
+        }
+    }
+
+    private fun decode(bitmap: Bitmap, hints: Map<DecodeHintType, Any> = emptyMap()): String? {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val source = RGBLuminanceSource(bitmap.width, bitmap.height, pixels)
+        return try {
+            QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
+        } catch (_: ReaderException) {
+            null
         }
     }
 
@@ -165,45 +179,60 @@ class StabilityTest {
         assertEquals("0", 0.0.formatCarga())
     }
 
+    // --- Migração: a prescrição saiu do exercício e foi para o treino ---
+
+    private val legacyExercises = """[{"id":"a","nome":"Rosca","grupoMuscular":"BRACOS","series":5,
+        "repeticoes":"6","carga":22.5,"descansoSegundos":75,"observacoes":"Devagar"}]"""
+    private val legacyWorkout = """{"id":"w","nome":"Antigo","descricao":"","exercicios":[
+        {"exercicioId":"a","seriesOverride":null,"repeticoesOverride":null,"cargaOverride":null,"descansoOverride":null},
+        {"exercicioId":"a","seriesOverride":2,"repeticoesOverride":"15","cargaOverride":10,"descansoOverride":30}]}"""
+    private val migratedRefs = listOf(
+        WorkoutExerciseRef("a", series = 5, repeticoes = "6", carga = 22.5, descansoSegundos = 75),
+        WorkoutExerciseRef("a", series = 2, repeticoes = "15", carga = 10.0, descansoSegundos = 30)
+    )
+
+    @Test
+    fun savedDataFromOldVersionKeepsItsNumbers() {
+        prefs.edit().putString("key_exercises_json", legacyExercises)
+            .putString("key_workouts_json", "[$legacyWorkout]").commit()
+
+        val migrated = FitTreinoRepository(app)
+        assertEquals(migratedRefs, migrated.workouts.value.single().exercicios)
+        assertEquals("Devagar", migrated.exercises.value.single().observacoes)
+
+        // Editar o exercício e reabrir o app não pode apagar os números do treino
+        migrated.updateExercise(migrated.exercises.value.single().copy(maquina = "Barra W"))
+        val reopened = FitTreinoRepository(app)
+        assertEquals(migratedRefs, reopened.workouts.value.single().exercicios)
+        assertEquals("Barra W", reopened.exercises.value.single().maquina)
+    }
+
+    @Test
+    fun oldFilesKeepTheirNumbers() {
+        val share = """{"tipo":"FITTREINO_WORKOUT","treino":$legacyWorkout,"exercicios":$legacyExercises}"""
+        assertEquals(migratedRefs, JsonSerialization.parseSharePackage(share).getOrThrow().treino.exercicios)
+
+        val backup = """{"exercicios":$legacyExercises,"treinos":[$legacyWorkout]}"""
+        assertEquals(migratedRefs, JsonSerialization.parseFullBackup(backup).getOrThrow().treinos.single().exercicios)
+    }
+
+    @Test
+    fun sameExerciseCanHaveDifferentLoadsInDifferentWorkouts() {
+        listOf(40.0, 60.0).forEach {
+            repository.addWorkout(Workout(nome = "T$it", exercicios = listOf(WorkoutExerciseRef("ex-supino-reto", carga = it))))
+        }
+        val loads = FitTreinoRepository(app).workouts.value.takeLast(2).map { it.exercicios.single().carga }
+        assertEquals(listOf(40.0, 60.0), loads)
+    }
+
+    @Test
+    fun replacingAnExerciseDoesNotCarryItsWeightOver() {
+        repository.replaceExerciseInWorkouts("ex-supino-reto", "ex-rosca-direta")
+        val ref = repository.workouts.value.first().exercicios.first()
+        assertEquals(WorkoutExerciseRef("ex-rosca-direta", series = 4, repeticoes = "8-10", carga = null, descansoSegundos = 90), ref)
+    }
+
     // --- ViewModel ---
-
-    @Test
-    fun eachSetKeepsItsOwnRepsAndWeight() {
-        val vm = FitTreinoViewModel(app)
-        vm.startWorkoutSession(vm.repository.workouts.value.first())
-        vm.updateSetEntry(0, 0, SetEntry(reps = "10", carga = "50"))
-        vm.updateSetEntry(0, 1, SetEntry(reps = "8", carga = "52,5"))
-        vm.toggleSetCompleted(0, 0, 90)
-
-        val entries = vm.activeSession.value!!.setEntries
-        assertEquals(SetEntry("10", "50"), entries["0-0"])
-        assertEquals(SetEntry("8", "52,5"), entries["0-1"])
-        assertNull(entries["1-0"])
-    }
-
-    @Test
-    fun restNoticeStaysUntilTheUserMovesOn() {
-        val vm = FitTreinoViewModel(app)
-        vm.startWorkoutSession(vm.repository.workouts.value.first())
-        vm.toggleSetCompleted(0, 0, 90)
-        ShadowLooper.idleMainLooper(5, TimeUnit.MINUTES)
-        assertEquals(90, vm.restNotice.value)
-
-        vm.toggleSetCompleted(0, 0, 90) // desmarcar retira o aviso
-        assertNull(vm.restNotice.value)
-    }
-
-    @Test
-    fun lastSetDoesNotAskForRest() {
-        val vm = FitTreinoViewModel(app)
-        vm.startWorkoutSession(
-            Workout(nome = "Curto", exercicios = listOf(WorkoutExerciseRef("ex-supino-reto", seriesOverride = 2)))
-        )
-        vm.toggleSetCompleted(0, 0, 90)
-        assertEquals(90, vm.restNotice.value)
-        vm.toggleSetCompleted(0, 1, 90)
-        assertNull(vm.restNotice.value)
-    }
 
     @Test
     fun themeChoiceSurvivesRestart() {

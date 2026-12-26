@@ -25,10 +25,7 @@ object JsonSerialization {
             put("id", exercise.id)
             put("nome", exercise.nome)
             put("grupoMuscular", exercise.grupoMuscular.name)
-            put("series", exercise.series)
-            put("repeticoes", exercise.repeticoes)
-            if (exercise.carga != null) put("carga", exercise.carga) else put("carga", JSONObject.NULL)
-            put("descansoSegundos", exercise.descansoSegundos)
+            put("maquina", exercise.maquina)
             put("observacoes", exercise.observacoes)
         }
     }
@@ -38,12 +35,17 @@ object JsonSerialization {
             id = json.idOrNew(),
             nome = json.requiredName(),
             grupoMuscular = MuscleGroup.fromString(json.text("grupoMuscular", "OUTRO")),
-            series = json.optInt("series", 3).coerceIn(Limits.SERIES),
-            repeticoes = json.text("repeticoes", "10-12"),
-            carga = json.cargaOrNull("carga"),
-            descansoSegundos = json.optInt("descansoSegundos", 60).coerceIn(Limits.DESCANSO_SEGUNDOS),
+            maquina = json.text("maquina", "").ifBlank { defaultMachineFor(json) },
             observacoes = json.text("observacoes", "")
         )
+    }
+
+    // Os exercícios padrão de versões antigas não tinham máquina: completa se o cadastro ainda é o original.
+    private fun defaultMachineFor(json: JSONObject): String =
+        if (json.has("maquina")) "" else defaultMachines[json.text("id", "") to json.text("nome", "")].orEmpty()
+
+    private val defaultMachines by lazy {
+        InitialData.getDefaultExercises().associate { (it.id to it.nome) to it.maquina }
     }
 
     // optString devolve a palavra "null" quando o valor é nulo; aqui usamos o padrão.
@@ -60,27 +62,56 @@ object JsonSerialization {
     private fun JSONObject.cargaOrNull(key: String): Double? =
         if (isNull(key)) null else optDouble(key).sanitizeCarga()
 
+    // As chaves "...Override" são as das primeiras versões, mantidas para que os arquivos
+    // e códigos circulem entre versões diferentes do app.
     fun workoutRefToJson(ref: WorkoutExerciseRef): JSONObject {
         return JSONObject().apply {
             put("exercicioId", ref.exercicioId)
-            if (ref.seriesOverride != null) put("seriesOverride", ref.seriesOverride) else put("seriesOverride", JSONObject.NULL)
-            if (ref.repeticoesOverride != null) put("repeticoesOverride", ref.repeticoesOverride) else put("repeticoesOverride", JSONObject.NULL)
-            if (ref.cargaOverride != null) put("cargaOverride", ref.cargaOverride) else put("cargaOverride", JSONObject.NULL)
-            if (ref.descansoOverride != null) put("descansoOverride", ref.descansoOverride) else put("descansoOverride", JSONObject.NULL)
-            if (ref.observacoesOverride != null) put("observacoesOverride", ref.observacoesOverride) else put("observacoesOverride", JSONObject.NULL)
+            put("seriesOverride", ref.series)
+            put("repeticoesOverride", ref.repeticoes)
+            put("cargaOverride", ref.carga ?: JSONObject.NULL)
+            put("descansoOverride", ref.descansoSegundos)
+            put("observacoesOverride", ref.observacoes ?: JSONObject.NULL)
         }
     }
 
-    fun workoutRefFromJson(json: JSONObject): WorkoutExerciseRef {
+    /**
+     * @param legacyExercise exercício em JSON. Nas primeiras versões, séries, repetições, carga e
+     * intervalo ficavam nele e valiam para os treinos que não os personalizavam.
+     */
+    fun workoutRefFromJson(json: JSONObject, legacyExercise: JSONObject? = null): WorkoutExerciseRef {
+        fun source(refKey: String, exerciseKey: String): Pair<JSONObject, String>? = when {
+            !json.isNull(refKey) -> json to refKey
+            legacyExercise != null && !legacyExercise.isNull(exerciseKey) -> legacyExercise to exerciseKey
+            else -> null
+        }
         return WorkoutExerciseRef(
             exercicioId = json.getString("exercicioId"),
-            seriesOverride = if (json.isNull("seriesOverride")) null else json.optInt("seriesOverride", 3).coerceIn(Limits.SERIES),
-            repeticoesOverride = if (json.isNull("repeticoesOverride")) null else json.optString("repeticoesOverride"),
-            cargaOverride = json.cargaOrNull("cargaOverride"),
-            descansoOverride = if (json.isNull("descansoOverride")) null else json.optInt("descansoOverride", 60).coerceIn(Limits.DESCANSO_SEGUNDOS),
-            observacoesOverride = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride")
+            series = source("seriesOverride", "series")
+                ?.let { (from, key) -> from.optInt(key, WorkoutExerciseRef.DEFAULT_SERIES).coerceIn(Limits.SERIES) }
+                ?: WorkoutExerciseRef.DEFAULT_SERIES,
+            repeticoes = source("repeticoesOverride", "repeticoes")
+                ?.let { (from, key) -> from.optString(key).trim().ifEmpty { null } }
+                ?: WorkoutExerciseRef.DEFAULT_REPETICOES,
+            carga = source("cargaOverride", "carga")?.let { (from, key) -> from.cargaOrNull(key) },
+            descansoSegundos = source("descansoOverride", "descansoSegundos")
+                ?.let { (from, key) -> from.optInt(key, WorkoutExerciseRef.DEFAULT_DESCANSO).coerceIn(Limits.DESCANSO_SEGUNDOS) }
+                ?: WorkoutExerciseRef.DEFAULT_DESCANSO,
+            observacoes = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride")
         )
     }
+
+    /** Exercícios em JSON por ID, para resolver treinos no formato antigo. */
+    fun indexById(exercises: JSONArray?): Map<String, JSONObject> {
+        if (exercises == null) return emptyMap()
+        return (0 until exercises.length())
+            .mapNotNull { exercises.optJSONObject(it) }
+            .associateBy { it.optString("id") }
+    }
+
+    /** Indica que o exercício ainda guarda a prescrição, como nas primeiras versões. */
+    fun isLegacyExercise(json: JSONObject): Boolean =
+        listOf("series", "repeticoes", "carga", "descansoSegundos").any { json.has(it) }
 
     fun workoutToJson(workout: Workout): JSONObject {
         val array = JSONArray()
@@ -93,12 +124,13 @@ object JsonSerialization {
         }
     }
 
-    fun workoutFromJson(json: JSONObject): Workout {
+    fun workoutFromJson(json: JSONObject, exercisesById: Map<String, JSONObject> = emptyMap()): Workout {
         val refs = mutableListOf<WorkoutExerciseRef>()
         val array = json.optJSONArray("exercicios")
         if (array != null) {
             for (i in 0 until array.length()) {
-                refs.add(workoutRefFromJson(array.getJSONObject(i)))
+                val ref = array.getJSONObject(i)
+                refs.add(workoutRefFromJson(ref, exercisesById[ref.optString("exercicioId")]))
             }
         }
         return Workout(
@@ -174,7 +206,7 @@ object JsonSerialization {
                 return Result.failure(IllegalArgumentException("Formato incompatível: o código não contém um treino do FitTreino."))
             }
             val treinoJson = root.getJSONObject("treino")
-            val treino = workoutFromJson(treinoJson)
+            val treino = workoutFromJson(treinoJson, indexById(root.optJSONArray("exercicios")))
 
             val exerciciosArray = root.optJSONArray("exercicios") ?: JSONArray()
             val exercicios = mutableListOf<Exercise>()
@@ -228,9 +260,10 @@ object JsonSerialization {
                 exercicios.add(exerciseFromJson(exArray.getJSONObject(i)))
             }
 
+            val exercisesById = indexById(exArray)
             val treinos = mutableListOf<Workout>()
             for (i in 0 until trArray.length()) {
-                treinos.add(workoutFromJson(trArray.getJSONObject(i)))
+                treinos.add(workoutFromJson(trArray.getJSONObject(i), exercisesById))
             }
 
             Result.success(
