@@ -1,14 +1,13 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 enum class ThemeMode {
     SYSTEM,
@@ -16,68 +15,108 @@ enum class ThemeMode {
     DARK
 }
 
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+// As variantes surfaceContainer* precisam ser definidas: diálogos, menus e a barra
+// inferior as utilizam, e o padrão do Material tem tom arroxeado.
 private val DarkColorScheme = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = DarkOnPrimary,
-    primaryContainer = DarkPrimaryContainer,
-    onPrimaryContainer = DarkOnPrimaryContainer,
-    secondary = DarkSecondary,
-    onSecondary = DarkOnSecondary,
-    secondaryContainer = DarkSecondaryContainer,
-    onSecondaryContainer = DarkOnSecondaryContainer,
+    primary = DarkAccent,
+    onPrimary = DarkOnAccent,
+    primaryContainer = DarkAccentSoft,
+    onPrimaryContainer = DarkOnAccentSoft,
+    inversePrimary = LightAccent,
+    secondary = DarkInkMuted,
+    onSecondary = DarkBackground,
+    secondaryContainer = DarkAccentSoft,
+    onSecondaryContainer = DarkOnAccentSoft,
+    tertiary = DarkAccent,
+    onTertiary = DarkOnAccent,
+    tertiaryContainer = DarkAccentSoft,
+    onTertiaryContainer = DarkOnAccentSoft,
     background = DarkBackground,
-    onBackground = DarkOnBackground,
+    onBackground = DarkInk,
     surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant,
+    onSurface = DarkInk,
+    surfaceVariant = DarkSurfaceHigh,
+    onSurfaceVariant = DarkInkMuted,
+    surfaceTint = DarkSurface,
+    surfaceDim = DarkBackground,
+    surfaceBright = DarkSurfaceHigh,
+    surfaceContainerLowest = DarkBackground,
+    surfaceContainerLow = DarkSurface,
+    surfaceContainer = DarkSurfaceHigh,
+    surfaceContainerHigh = DarkSurface,
+    surfaceContainerHighest = DarkSurfaceHigh,
+    inverseSurface = DarkInk,
+    inverseOnSurface = DarkBackground,
     outline = DarkOutline,
-    error = RedError
+    outlineVariant = DarkHairline,
+    error = DarkError,
+    onError = DarkOnError,
+    errorContainer = DarkErrorSoft,
+    onErrorContainer = DarkOnErrorSoft
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = LightPrimary,
-    onPrimary = LightOnPrimary,
-    primaryContainer = LightPrimaryContainer,
-    onPrimaryContainer = LightOnPrimaryContainer,
-    secondary = LightSecondary,
-    onSecondary = LightOnSecondary,
-    secondaryContainer = LightSecondaryContainer,
-    onSecondaryContainer = LightOnSecondaryContainer,
+    primary = LightAccent,
+    onPrimary = LightOnAccent,
+    primaryContainer = LightAccentSoft,
+    onPrimaryContainer = LightOnAccentSoft,
+    inversePrimary = DarkAccent,
+    secondary = LightInkMuted,
+    onSecondary = LightSurface,
+    secondaryContainer = LightAccentSoft,
+    onSecondaryContainer = LightOnAccentSoft,
+    tertiary = LightAccent,
+    onTertiary = LightOnAccent,
+    tertiaryContainer = LightAccentSoft,
+    onTertiaryContainer = LightOnAccentSoft,
     background = LightBackground,
-    onBackground = LightOnBackground,
+    onBackground = LightInk,
     surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightOnSurfaceVariant,
+    onSurface = LightInk,
+    surfaceVariant = LightSurfaceHigh,
+    onSurfaceVariant = LightInkMuted,
+    surfaceTint = LightSurface,
+    surfaceDim = LightSurfaceHigh,
+    surfaceBright = LightSurface,
+    surfaceContainerLowest = LightSurface,
+    surfaceContainerLow = LightSurface,
+    surfaceContainer = LightSurface,
+    surfaceContainerHigh = LightSurface,
+    surfaceContainerHighest = LightSurfaceHigh,
+    inverseSurface = LightInk,
+    inverseOnSurface = LightBackground,
     outline = LightOutline,
-    error = RedError
+    outlineVariant = LightHairline,
+    error = LightError,
+    onError = LightOnError,
+    errorContainer = LightErrorSoft,
+    onErrorContainer = LightOnErrorSoft
+)
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
 fun FitTreinoTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
-    dynamicColor: Boolean = false,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,
+        shapes = AppShapes,
         content = content
     )
 }

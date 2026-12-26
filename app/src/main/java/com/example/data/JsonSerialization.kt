@@ -7,9 +7,16 @@ import com.example.model.MuscleGroup
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
+import com.example.util.Limits
+import com.example.util.readTextLimited
+import com.example.util.sanitizeCarga
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import java.util.UUID
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 object JsonSerialization {
 
@@ -27,19 +34,31 @@ object JsonSerialization {
     }
 
     fun exerciseFromJson(json: JSONObject): Exercise {
-        val cargaVal = if (json.isNull("carga")) null else json.optDouble("carga")
-        val grupoStr = json.optString("grupoMuscular", "OUTRO")
         return Exercise(
-            id = json.optString("id"),
-            nome = json.getString("nome"),
-            grupoMuscular = MuscleGroup.fromString(grupoStr),
-            series = json.optInt("series", 3),
-            repeticoes = json.optString("repeticoes", "10-12"),
-            carga = cargaVal,
-            descansoSegundos = json.optInt("descansoSegundos", 60),
-            observacoes = json.optString("observacoes", "")
+            id = json.idOrNew(),
+            nome = json.requiredName(),
+            grupoMuscular = MuscleGroup.fromString(json.text("grupoMuscular", "OUTRO")),
+            series = json.optInt("series", 3).coerceIn(Limits.SERIES),
+            repeticoes = json.text("repeticoes", "10-12"),
+            carga = json.cargaOrNull("carga"),
+            descansoSegundos = json.optInt("descansoSegundos", 60).coerceIn(Limits.DESCANSO_SEGUNDOS),
+            observacoes = json.text("observacoes", "")
         )
     }
+
+    // optString devolve a palavra "null" quando o valor é nulo; aqui usamos o padrão.
+    private fun JSONObject.text(key: String, default: String): String =
+        if (isNull(key)) default else optString(key, default)
+
+    // IDs vazios ou repetidos derrubam as listas do Compose, então geramos um novo.
+    private fun JSONObject.idOrNew(): String =
+        text("id", "").ifBlank { UUID.randomUUID().toString() }
+
+    private fun JSONObject.requiredName(): String =
+        text("nome", "").trim().ifEmpty { throw IllegalArgumentException("item sem nome") }
+
+    private fun JSONObject.cargaOrNull(key: String): Double? =
+        if (isNull(key)) null else optDouble(key).sanitizeCarga()
 
     fun workoutRefToJson(ref: WorkoutExerciseRef): JSONObject {
         return JSONObject().apply {
@@ -53,18 +72,13 @@ object JsonSerialization {
     }
 
     fun workoutRefFromJson(json: JSONObject): WorkoutExerciseRef {
-        val series = if (json.isNull("seriesOverride")) null else json.optInt("seriesOverride")
-        val reps = if (json.isNull("repeticoesOverride")) null else json.optString("repeticoesOverride")
-        val carga = if (json.isNull("cargaOverride")) null else json.optDouble("cargaOverride")
-        val descanso = if (json.isNull("descansoOverride")) null else json.optInt("descansoOverride")
-        val obs = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride")
         return WorkoutExerciseRef(
             exercicioId = json.getString("exercicioId"),
-            seriesOverride = series,
-            repeticoesOverride = reps,
-            cargaOverride = carga,
-            descansoOverride = descanso,
-            observacoesOverride = obs
+            seriesOverride = if (json.isNull("seriesOverride")) null else json.optInt("seriesOverride", 3).coerceIn(Limits.SERIES),
+            repeticoesOverride = if (json.isNull("repeticoesOverride")) null else json.optString("repeticoesOverride"),
+            cargaOverride = json.cargaOrNull("cargaOverride"),
+            descansoOverride = if (json.isNull("descansoOverride")) null else json.optInt("descansoOverride", 60).coerceIn(Limits.DESCANSO_SEGUNDOS),
+            observacoesOverride = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride")
         )
     }
 
@@ -88,42 +102,72 @@ object JsonSerialization {
             }
         }
         return Workout(
-            id = json.optString("id"),
-            nome = json.getString("nome"),
-            descricao = json.optString("descricao", ""),
+            id = json.idOrNew(),
+            nome = json.requiredName(),
+            descricao = json.text("descricao", ""),
             exercicios = refs
         )
     }
 
     // Workout Share Package
-    fun sharePackageToJson(pkg: WorkoutSharePackage): String {
+    private fun sharePackageToJsonObject(pkg: WorkoutSharePackage): JSONObject {
         val exercisesArray = JSONArray()
         pkg.exercicios.forEach { exercisesArray.put(exerciseToJson(it)) }
-        val root = JSONObject().apply {
+        return JSONObject().apply {
             put("versao", pkg.versao)
             put("tipo", pkg.tipo)
             put("dataCriacao", pkg.dataCriacao)
             put("treino", workoutToJson(pkg.treino))
             put("exercicios", exercisesArray)
         }
-        return root.toString(2)
     }
 
+    fun sharePackageToJson(pkg: WorkoutSharePackage): String = sharePackageToJsonObject(pkg).toString(2)
+
+    /**
+     * Código de texto do treino: JSON compacto -> gzip -> Base64.
+     * Sem a compressão, um treino comum passa do limite de dados de um QR Code.
+     */
     fun sharePackageToBase64(pkg: WorkoutSharePackage): String {
-        val json = sharePackageToJson(pkg)
-        return Base64.encodeToString(json.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+        val json = sharePackageToJsonObject(pkg).toString()
+        val buffer = ByteArrayOutputStream()
+        GZIPOutputStream(buffer).use { it.write(json.toByteArray(StandardCharsets.UTF_8)) }
+        return Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP)
     }
+
+    /** Aceita o código atual (comprimido) e o antigo (Base64 puro). */
+    private fun decodeCode(code: String): String? {
+        val bytes = try {
+            Base64.decode(code, Base64.DEFAULT)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        val isGzip = bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
+        val text = if (isGzip) {
+            GZIPInputStream(bytes.inputStream()).use { it.readTextLimited() }
+        } else {
+            String(bytes, StandardCharsets.UTF_8)
+        }
+        return text.trim().takeIf { it.startsWith("{") }
+    }
+
+    private fun extractJson(rawInput: String): String {
+        val trimmed = rawInput.trim().removePrefix("\uFEFF")
+        if (trimmed.startsWith("{")) return trimmed
+        decodeCode(trimmed)?.let { return it }
+        // A pessoa pode ter colado a mensagem inteira do WhatsApp: procura o código dentro dela.
+        return CODE_REGEX.findAll(trimmed)
+            .map { it.value }
+            .sortedByDescending { it.length }
+            .firstNotNullOfOrNull { decodeCode(it) }
+            ?: throw IllegalArgumentException("código inválido")
+    }
+
+    private val CODE_REGEX = Regex("[A-Za-z0-9+/]{40,}={0,2}")
 
     fun parseSharePackage(rawInput: String): Result<WorkoutSharePackage> {
         return try {
-            val trimmed = rawInput.trim()
-            val jsonString = if (trimmed.startsWith("{")) {
-                trimmed
-            } else {
-                // Try Base64 decoding
-                val decoded = Base64.decode(trimmed, Base64.DEFAULT)
-                String(decoded, StandardCharsets.UTF_8)
-            }
+            val jsonString = extractJson(rawInput)
             val root = JSONObject(jsonString)
             val tipo = root.optString("tipo")
             if (tipo != "FITTREINO_WORKOUT" && !root.has("treino")) {
@@ -144,7 +188,7 @@ object JsonSerialization {
                     tipo = tipo,
                     dataCriacao = root.optLong("dataCriacao", System.currentTimeMillis()),
                     treino = treino,
-                    exercicios = exercicios
+                    exercicios = exercicios.distinctBy { it.id }
                 )
             )
         } catch (e: Exception) {
@@ -173,8 +217,11 @@ object JsonSerialization {
     fun parseFullBackup(jsonString: String): Result<FullBackupPackage> {
         return try {
             val root = JSONObject(jsonString.trim())
-            val exArray = root.optJSONArray("exercicios") ?: JSONArray()
-            val trArray = root.optJSONArray("treinos") ?: JSONArray()
+            val exArray = root.optJSONArray("exercicios")
+            val trArray = root.optJSONArray("treinos")
+            if (exArray == null || trArray == null) {
+                return Result.failure(IllegalArgumentException("Este arquivo não é um backup do FitTreino."))
+            }
 
             val exercicios = mutableListOf<Exercise>()
             for (i in 0 until exArray.length()) {
@@ -191,8 +238,8 @@ object JsonSerialization {
                     versao = root.optInt("versao", 1),
                     tipo = root.optString("tipo", "FITTREINO_BACKUP_COMPLETO"),
                     dataExportacao = root.optLong("dataExportacao", System.currentTimeMillis()),
-                    exercicios = exercicios,
-                    treinos = treinos
+                    exercicios = exercicios.distinctBy { it.id },
+                    treinos = treinos.distinctBy { it.id }
                 )
             )
         } catch (e: Exception) {

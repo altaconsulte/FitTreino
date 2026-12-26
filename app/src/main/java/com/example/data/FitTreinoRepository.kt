@@ -5,12 +5,13 @@ import android.content.SharedPreferences
 import com.example.model.Exercise
 import com.example.model.FullBackupPackage
 import com.example.model.Workout
-import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 import java.util.UUID
 
 enum class ConflictAction {
@@ -35,45 +36,32 @@ class FitTreinoRepository(context: Context) {
     }
 
     private fun loadData() {
-        val exercisesJson = prefs.getString(KEY_EXERCISES, null)
-        val workoutsJson = prefs.getString(KEY_WORKOUTS, null)
+        _exercises.value = loadList(KEY_EXERCISES, JsonSerialization::exerciseFromJson)?.distinctBy { it.id }
+            ?: InitialData.getDefaultExercises().also(::saveExercisesToPrefs)
+        _workouts.value = loadList(KEY_WORKOUTS, JsonSerialization::workoutFromJson)?.distinctBy { it.id }
+            ?: InitialData.getDefaultWorkouts().also(::saveWorkoutsToPrefs)
+    }
 
-        val loadedExercises = if (exercisesJson.isNullOrBlank()) {
-            val defaults = InitialData.getDefaultExercises()
-            saveExercisesToPrefs(defaults)
-            defaults
-        } else {
-            try {
-                val array = JSONArray(exercisesJson)
-                val list = mutableListOf<Exercise>()
-                for (i in 0 until array.length()) {
-                    list.add(JsonSerialization.exerciseFromJson(array.getJSONObject(i)))
-                }
-                list
-            } catch (e: Exception) {
-                InitialData.getDefaultExercises()
-            }
+    /**
+     * Lê uma lista salva, ou null se não há nada aproveitável. Um item ilegível é ignorado sem
+     * descartar os demais, e o texto original fica guardado para não perder dados do usuário.
+     */
+    private fun <T> loadList(key: String, parse: (JSONObject) -> T): List<T>? {
+        val raw = prefs.getString(key, null)
+        if (raw.isNullOrBlank()) return null
+
+        val array = try {
+            JSONArray(raw)
+        } catch (_: JSONException) {
+            null
         }
-
-        val loadedWorkouts = if (workoutsJson.isNullOrBlank()) {
-            val defaults = InitialData.getDefaultWorkouts()
-            saveWorkoutsToPrefs(defaults)
-            defaults
-        } else {
-            try {
-                val array = JSONArray(workoutsJson)
-                val list = mutableListOf<Workout>()
-                for (i in 0 until array.length()) {
-                    list.add(JsonSerialization.workoutFromJson(array.getJSONObject(i)))
-                }
-                list
-            } catch (e: Exception) {
-                InitialData.getDefaultWorkouts()
-            }
+        val items = array?.let {
+            (0 until it.length()).mapNotNull { i -> runCatching { parse(it.getJSONObject(i)) }.getOrNull() }
         }
-
-        _exercises.value = loadedExercises
-        _workouts.value = loadedWorkouts
+        if (array == null || items == null || items.size < array.length()) {
+            prefs.edit().putString(key + SUFFIX_CORRUPTED, raw).apply()
+        }
+        return items?.takeIf { it.isNotEmpty() || array?.length() == 0 }
     }
 
     private fun saveExercisesToPrefs(list: List<Exercise>) {
@@ -227,7 +215,7 @@ class FitTreinoRepository(context: Context) {
     fun createSharePackage(workoutId: String): WorkoutSharePackage? {
         val workout = _workouts.value.find { it.id == workoutId } ?: return null
         val exerciseMap = _exercises.value.associateBy { it.id }
-        val referencedExercises = workout.exercicios.mapNotNull { exerciseMap[it.exercicioId] }
+        val referencedExercises = workout.exercicios.mapNotNull { exerciseMap[it.exercicioId] }.distinctBy { it.id }
         return WorkoutSharePackage(
             versao = 1,
             tipo = "FITTREINO_WORKOUT",
@@ -274,7 +262,7 @@ class FitTreinoRepository(context: Context) {
                         val newId = UUID.randomUUID().toString()
                         val newExercise = incoming.copy(
                             id = newId,
-                            nome = "${incoming.nome} (Importado)"
+                            nome = uniqueName("${incoming.nome} (Importado)", currentExercises)
                         )
                         currentExercises.add(newExercise)
                         idMapping[incoming.id] = newId
@@ -302,9 +290,11 @@ class FitTreinoRepository(context: Context) {
         saveExercisesToPrefs(currentExercises)
 
         // Build new workout with remapped exercise IDs and a unique workout ID
-        val remappedRefs = pkg.treino.exercicios.map { ref ->
-            val mappedId = idMapping[ref.exercicioId] ?: ref.exercicioId
-            ref.copy(exercicioId = mappedId)
+        // Referências sem exercício correspondente são descartadas
+        val localIds = currentExercises.map { it.id }.toSet()
+        val remappedRefs = pkg.treino.exercicios.mapNotNull { ref ->
+            val mappedId = idMapping[ref.exercicioId] ?: ref.exercicioId.takeIf { it in localIds }
+            mappedId?.let { ref.copy(exercicioId = it) }
         }
         val importedWorkout = Workout(
             id = UUID.randomUUID().toString(),
@@ -332,27 +322,50 @@ class FitTreinoRepository(context: Context) {
         )
     }
 
-    fun importFullBackup(backup: FullBackupPackage, replaceAll: Boolean): Unit {
+    fun importFullBackup(backup: FullBackupPackage, replaceAll: Boolean) {
         if (replaceAll) {
             _exercises.value = backup.exercicios
             _workouts.value = backup.treinos
             saveExercisesToPrefs(backup.exercicios)
             saveWorkoutsToPrefs(backup.treinos)
         } else {
-            // Merge
-            val existingExMap = _exercises.value.associateBy { it.id }.toMutableMap()
-            backup.exercicios.forEach { existingExMap[it.id] = it }
-            val mergedExercises = existingExMap.values.toList()
+            // Merge: o mesmo ID é atualizado; mesmo nome com outro ID reaproveita o exercício local
+            val byId = _exercises.value.associateByTo(LinkedHashMap()) { it.id }
+            val idMapping = mutableMapOf<String, String>()
+            backup.exercicios.forEach { incoming ->
+                val others = byId.values.filter { it.id != incoming.id }
+                val sameName = others.find { it.nome.trim().equals(incoming.nome.trim(), ignoreCase = true) }
+                when {
+                    sameName == null -> byId[incoming.id] = incoming
+                    incoming.id in byId -> byId[incoming.id] = incoming.copy(nome = uniqueName(incoming.nome, others))
+                    else -> idMapping[incoming.id] = sameName.id
+                }
+            }
+            val mergedExercises = byId.values.toList()
 
-            val existingWkMap = _workouts.value.associateBy { it.id }.toMutableMap()
-            backup.treinos.forEach { existingWkMap[it.id] = it }
-            val mergedWorkouts = existingWkMap.values.toList()
+            val workoutsById = _workouts.value.associateByTo(LinkedHashMap()) { it.id }
+            backup.treinos.forEach { incoming ->
+                workoutsById[incoming.id] = incoming.copy(
+                    exercicios = incoming.exercicios.map { ref ->
+                        ref.copy(exercicioId = idMapping[ref.exercicioId] ?: ref.exercicioId)
+                    }
+                )
+            }
+            val mergedWorkouts = workoutsById.values.toList()
 
             _exercises.value = mergedExercises
             _workouts.value = mergedWorkouts
             saveExercisesToPrefs(mergedExercises)
             saveWorkoutsToPrefs(mergedWorkouts)
         }
+    }
+
+    private fun uniqueName(base: String, existing: Collection<Exercise>): String {
+        val taken = existing.map { it.nome.trim().lowercase() }.toSet()
+        if (base.trim().lowercase() !in taken) return base
+        return generateSequence(2) { it + 1 }
+            .map { "$base ($it)" }
+            .first { it.trim().lowercase() !in taken }
     }
 
     fun resetToDefaults() {
@@ -367,5 +380,6 @@ class FitTreinoRepository(context: Context) {
     companion object {
         private const val KEY_EXERCISES = "key_exercises_json"
         private const val KEY_WORKOUTS = "key_workouts_json"
+        private const val SUFFIX_CORRUPTED = "_corrompido"
     }
 }

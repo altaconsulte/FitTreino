@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/fittreino_icon_1792846270465"
-        android:gravity="center" />
-</layer-list>
+<!-- A arte ocupa os 108dp: a máscara do launcher corta os cantos brancos do arquivo original -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="fill"
+    android:src="@drawable/fittreino_icon_1792846270465" />
