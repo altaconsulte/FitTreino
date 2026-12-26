@@ -1,0 +1,282 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.model.Exercise
+import com.example.model.WorkoutExerciseRef
+import com.example.ui.FitTreinoViewModel
+import com.example.ui.components.EditorScaffold
+import com.example.ui.components.PrimaryButton
+import com.example.util.Limits
+import com.example.util.cargaFor
+import com.example.util.cargaLabel
+import com.example.util.formatCarga
+import com.example.util.parseCarga
+import com.example.util.repeticoesFor
+import com.example.util.seriesFor
+
+@Composable
+fun WorkoutEditorScreen(
+    viewModel: FitTreinoViewModel,
+    snackbarHostState: SnackbarHostState
+) {
+    val editingWorkout by viewModel.editingWorkout.collectAsState()
+    val name by viewModel.editorWorkoutName.collectAsState()
+    val desc by viewModel.editorWorkoutDesc.collectAsState()
+    val refs by viewModel.editorWorkoutRefs.collectAsState()
+    val allExercises by viewModel.repository.exercises.collectAsState()
+    val showExercisePicker by viewModel.showExercisePickerForWorkout.collectAsState()
+
+    val exerciseMap = remember(allExercises) { allExercises.associateBy { it.id } }
+
+    if (showExercisePicker) {
+        ExercisePickerScreen(
+            allExercises = allExercises,
+            initialSelection = refs.map { it.exercicioId }.toSet(),
+            snackbarHostState = snackbarHostState,
+            onConfirm = { viewModel.setWorkoutExercises(it) },
+            onDismiss = { viewModel.dismissExercisePickerForWorkout() }
+        )
+        return
+    }
+
+    BackHandler { viewModel.dismissWorkoutEditor() }
+
+    EditorScaffold(
+        title = if (editingWorkout == null) "Novo treino" else "Editar treino",
+        onClose = { viewModel.dismissWorkoutEditor() },
+        closeTestTag = "btn_cancel_workout",
+        snackbarHostState = snackbarHostState,
+        bottomBar = {
+            PrimaryButton(
+                text = "Salvar treino",
+                onClick = { viewModel.saveWorkoutFromEditor() },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("btn_save_workout")
+            )
+        }
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier,
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "nome") {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { viewModel.updateEditorName(it) },
+                    label = { Text("Nome") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_workout_name")
+                )
+            }
+            item(key = "descricao") {
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { viewModel.updateEditorDesc(it) },
+                    label = { Text("Descrição (opcional)") },
+                    maxLines = 3,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_workout_desc")
+                )
+            }
+            item(key = "titulo_exercicios") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = "Exercícios",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { viewModel.openExercisePickerForWorkout() },
+                        modifier = Modifier.testTag("btn_open_exercise_picker")
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Escolher")
+                    }
+                }
+            }
+            if (refs.isEmpty()) {
+                item(key = "vazio") {
+                    Text(
+                        text = "Nenhum exercício escolhido.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            itemsIndexed(refs, key = { index, ref -> "${ref.exercicioId}-$index" }) { index, ref ->
+                WorkoutRefEditorItem(
+                    index = index,
+                    totalCount = refs.size,
+                    ref = ref,
+                    exercise = exerciseMap[ref.exercicioId],
+                    onMoveUp = { viewModel.moveExerciseInWorkoutEditor(index, index - 1) },
+                    onMoveDown = { viewModel.moveExerciseInWorkoutEditor(index, index + 1) },
+                    onRemove = { viewModel.removeExerciseFromWorkoutEditor(index) },
+                    onUpdateRef = { viewModel.updateWorkoutRefOverride(index, it) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WorkoutRefEditorItem(
+    index: Int,
+    totalCount: Int,
+    ref: WorkoutExerciseRef,
+    exercise: Exercise?,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    onUpdateRef: (WorkoutExerciseRef) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember(totalCount) { mutableStateOf(false) }
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                text = exercise?.nome ?: "Exercício indisponível",
+                style = MaterialTheme.typography.titleSmall
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${ref.seriesFor(exercise)} × ${ref.repeticoesFor(exercise)} · ${cargaLabel(ref.cargaFor(exercise))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                ItemAction(
+                    icon = Icons.Default.Tune,
+                    description = "Personalizar séries, repetições e carga",
+                    highlighted = expanded,
+                    onClick = { expanded = !expanded }
+                )
+                ItemAction(Icons.Default.ArrowUpward, "Mover para cima", enabled = index > 0, onClick = onMoveUp)
+                ItemAction(Icons.Default.ArrowDownward, "Mover para baixo", enabled = index < totalCount - 1, onClick = onMoveDown)
+                ItemAction(Icons.Default.Close, "Remover do treino", onClick = onRemove)
+            }
+
+            if (expanded) {
+                var series by remember { mutableStateOf(ref.seriesFor(exercise).toString()) }
+                var reps by remember { mutableStateOf(ref.repeticoesFor(exercise)) }
+                var carga by remember { mutableStateOf(ref.cargaFor(exercise)?.formatCarga().orEmpty()) }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(end = 8.dp, top = 4.dp, bottom = 12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = series,
+                        onValueChange = { text ->
+                            series = text.filter { it.isDigit() }.take(2)
+                            onUpdateRef(ref.copy(seriesOverride = series.toIntOrNull()?.coerceIn(Limits.SERIES)))
+                        },
+                        label = { Text("Séries") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = reps,
+                        onValueChange = {
+                            reps = it
+                            onUpdateRef(ref.copy(repeticoesOverride = it.trim().ifEmpty { null }))
+                        },
+                        label = { Text("Reps") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = carga,
+                        onValueChange = {
+                            carga = it
+                            onUpdateRef(ref.copy(cargaOverride = parseCarga(it)))
+                        },
+                        label = { Text("Kg") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemAction(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = when {
+                highlighted -> MaterialTheme.colorScheme.primary
+                enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> MaterialTheme.colorScheme.outlineVariant
+            },
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}

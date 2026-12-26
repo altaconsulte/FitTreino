@@ -1,16 +1,14 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -19,10 +17,17 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.BottomTab
+
+private fun BottomTab.icon(selected: Boolean): ImageVector = when (this) {
+    BottomTab.EXERCICIOS -> if (selected) Icons.Filled.FitnessCenter else Icons.Outlined.FitnessCenter
+    BottomTab.TREINOS -> if (selected) Icons.Filled.PlayCircle else Icons.Outlined.PlayCircleOutline
+    BottomTab.COMPARTILHAR -> if (selected) Icons.Filled.Share else Icons.Outlined.Share
+}
 
 @Composable
 fun FitBottomBar(
@@ -30,76 +35,29 @@ fun FitBottomBar(
     onTabSelected: (BottomTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    NavigationBar(
-        modifier = modifier,
-        windowInsets = WindowInsets.navigationBars,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 8.dp
-    ) {
-        NavigationBarItem(
-            selected = currentTab == BottomTab.EXERCICIOS,
-            onClick = { onTabSelected(BottomTab.EXERCICIOS) },
-            icon = {
-                Icon(
-                    imageVector = if (currentTab == BottomTab.EXERCICIOS) Icons.Filled.FitnessCenter else Icons.Outlined.FitnessCenter,
-                    contentDescription = "Exercícios"
+    Column(modifier = modifier) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.background,
+            tonalElevation = 0.dp
+        ) {
+            BottomTab.entries.forEach { tab ->
+                val selected = tab == currentTab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onTabSelected(tab) },
+                    icon = { Icon(imageVector = tab.icon(selected), contentDescription = null) },
+                    label = { Text(tab.title) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = Color.Transparent,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("tab_${tab.name.lowercase()}")
                 )
-            },
-            label = {
-                Text(
-                    text = "Exercícios",
-                    fontWeight = if (currentTab == BottomTab.EXERCICIOS) FontWeight.Bold else FontWeight.Normal
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-            modifier = Modifier.testTag("tab_exercicios")
-        )
-
-        NavigationBarItem(
-            selected = currentTab == BottomTab.TREINOS,
-            onClick = { onTabSelected(BottomTab.TREINOS) },
-            icon = {
-                Icon(
-                    imageVector = if (currentTab == BottomTab.TREINOS) Icons.Filled.PlayCircle else Icons.Outlined.PlayCircleOutline,
-                    contentDescription = "Treinos"
-                )
-            },
-            label = {
-                Text(
-                    text = "Treinos",
-                    fontWeight = if (currentTab == BottomTab.TREINOS) FontWeight.Bold else FontWeight.Normal
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-            modifier = Modifier.testTag("tab_treinos")
-        )
-
-        NavigationBarItem(
-            selected = currentTab == BottomTab.COMPARTILHAR,
-            onClick = { onTabSelected(BottomTab.COMPARTILHAR) },
-            icon = {
-                Icon(
-                    imageVector = if (currentTab == BottomTab.COMPARTILHAR) Icons.Filled.Share else Icons.Outlined.Share,
-                    contentDescription = "Compartilhar"
-                )
-            },
-            label = {
-                Text(
-                    text = "Compartilhar",
-                    fontWeight = if (currentTab == BottomTab.COMPARTILHAR) FontWeight.Bold else FontWeight.Normal
-                )
-            },
-            colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-            ),
-            modifier = Modifier.testTag("tab_compartilhar")
-        )
+            }
+        }
     }
 }

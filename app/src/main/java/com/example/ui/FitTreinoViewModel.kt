@@ -1,14 +1,16 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ConflictAction
 import com.example.data.FitTreinoRepository
 import com.example.data.JsonSerialization
 import com.example.model.Exercise
-import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
@@ -16,19 +18,24 @@ import com.example.model.WorkoutSharePackage
 import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
 import com.example.util.VibrationHelper
+import com.example.util.readTextLimited
+import com.example.util.seriesFor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.UUID
 
 enum class BottomTab(val title: String) {
@@ -48,15 +55,20 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     val repository = FitTreinoRepository(application)
 
+    private val settings = application.getSharedPreferences("fittreino_settings", Context.MODE_PRIVATE)
+
     // Navigation & Theme
     private val _currentTab = MutableStateFlow(BottomTab.TREINOS)
     val currentTab: StateFlow<BottomTab> = _currentTab.asStateFlow()
 
-    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    private val _themeMode = MutableStateFlow(
+        ThemeMode.entries.find { it.name == settings.getString(KEY_THEME, null) } ?: ThemeMode.SYSTEM
+    )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
-    private val _userFeedback = MutableSharedFlow<String>()
-    val userFeedback: SharedFlow<String> = _userFeedback.asSharedFlow()
+    // Channel: a mensagem espera a tela voltar (rotação, por exemplo) em vez de se perder
+    private val _userFeedback = Channel<String>(Channel.BUFFERED)
+    val userFeedback: Flow<String> = _userFeedback.receiveAsFlow()
 
     // Exercise Library Filtering & Search
     private val _searchQuery = MutableStateFlow("")
@@ -78,7 +90,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
                 exercise.observacoes.contains(query, ignoreCase = true)
             matchesFilter && matchesQuery
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), repository.exercises.value)
 
     // Exercise Dialogs State
     private val _showExerciseEditor = MutableStateFlow(false)
@@ -135,6 +147,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     val isRestTimerActive: StateFlow<Boolean> = _isRestTimerActive.asStateFlow()
 
     private var restTimerJob: Job? = null
+    private var restEndsAt = 0L // SystemClock.elapsedRealtime()
 
     // Workout Finished Modal
     private val _workoutFinishedSummary = MutableStateFlow<WorkoutSummary?>(null)
@@ -148,6 +161,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     // Sharing & Import
+    private val shareWorkoutId = MutableStateFlow<String?>(null)
+
     private val _workoutToShare = MutableStateFlow<Workout?>(null)
     val workoutToShare: StateFlow<Workout?> = _workoutToShare.asStateFlow()
 
@@ -180,18 +195,35 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _showSettingsDialog = MutableStateFlow(false)
     val showSettingsDialog: StateFlow<Boolean> = _showSettingsDialog.asStateFlow()
 
+    init {
+        // Mantém o pacote e o QR Code em dia quando o treino escolhido é editado ou excluído
+        viewModelScope.launch {
+            combine(shareWorkoutId, repository.workouts, repository.exercises) { id, _, _ -> id }
+                .collectLatest { id ->
+                    val pkg = id?.let { repository.createSharePackage(it) }
+                    val bitmap = pkg?.let {
+                        withContext(Dispatchers.Default) {
+                            QrCodeHelper.generateQrBitmap(JsonSerialization.sharePackageToBase64(it))
+                        }
+                    }
+                    _workoutToShare.value = pkg?.treino
+                    _sharePackage.value = pkg
+                    _qrCodeBitmap.value = bitmap
+                }
+        }
+    }
+
     fun setTab(tab: BottomTab) {
         _currentTab.value = tab
     }
 
     fun setThemeMode(mode: ThemeMode) {
         _themeMode.value = mode
+        settings.edit().putString(KEY_THEME, mode.name).apply()
     }
 
     fun postFeedback(message: String) {
-        viewModelScope.launch {
-            _userFeedback.emit(message)
-        }
+        _userFeedback.trySend(message)
     }
 
     // --- Search & Filter ---
@@ -304,6 +336,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissWorkoutEditor() {
         _showWorkoutEditor.value = false
+        _showExercisePickerForWorkout.value = false
         _editingWorkout.value = null
     }
 
@@ -323,14 +356,12 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _showExercisePickerForWorkout.value = false
     }
 
-    fun addExercisesToWorkout(selectedIds: List<String>) {
-        val current = _editorWorkoutRefs.value.toMutableList()
-        selectedIds.forEach { id ->
-            if (current.none { it.exercicioId == id }) {
-                current.add(WorkoutExerciseRef(exercicioId = id))
-            }
-        }
-        _editorWorkoutRefs.value = current
+    /** Deixa o treino com exatamente os exercícios marcados, preservando ordem e personalizações. */
+    fun setWorkoutExercises(selectedIds: Set<String>) {
+        val kept = _editorWorkoutRefs.value.filter { it.exercicioId in selectedIds }
+        val keptIds = kept.map { it.exercicioId }.toSet()
+        val added = selectedIds.filter { it !in keptIds }.map { WorkoutExerciseRef(exercicioId = it) }
+        _editorWorkoutRefs.value = kept + added
         _showExercisePickerForWorkout.value = false
     }
 
@@ -422,7 +453,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         _activeSession.value = ActiveWorkoutSession(workout = workout)
-        resetRestTimer()
+        _workoutFinishedSummary.value = null
+        stopRestTimer()
     }
 
     fun endWorkoutSession() {
@@ -462,21 +494,28 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun startRestTimer(seconds: Int) {
-        stopRestTimer()
+        if (seconds <= 0) return
         _restSecondsTotal.value = seconds
         _restSecondsRemaining.value = seconds
-        _isRestTimerActive.value = true
+        runRestTimer()
+    }
 
+    // Conta a partir do horário de término: atrasos do sistema não acumulam e o valor nunca fica negativo.
+    private fun runRestTimer() {
+        restTimerJob?.cancel()
+        restEndsAt = SystemClock.elapsedRealtime() + _restSecondsRemaining.value * 1000L
+        _isRestTimerActive.value = true
         restTimerJob = viewModelScope.launch {
-            while (isActive && _restSecondsRemaining.value > 0) {
-                delay(1000)
-                _restSecondsRemaining.value -= 1
+            while (true) {
+                val left = restEndsAt - SystemClock.elapsedRealtime()
+                if (left <= 0) break
+                _restSecondsRemaining.value = ((left + 999) / 1000).toInt()
+                delay((left - 1) % 1000 + 1)
             }
-            if (_restSecondsRemaining.value <= 0) {
-                _isRestTimerActive.value = false
-                VibrationHelper.vibrateRestFinished(getApplication())
-                postFeedback("Tempo de descanso encerrado! Próxima série!")
-            }
+            _restSecondsRemaining.value = 0
+            _isRestTimerActive.value = false
+            VibrationHelper.vibrateRestFinished(getApplication())
+            postFeedback("Descanso encerrado. Próxima série!")
         }
     }
 
@@ -486,29 +525,18 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun resumeRestTimer() {
-        if (_restSecondsRemaining.value > 0) {
-            _isRestTimerActive.value = true
-            restTimerJob = viewModelScope.launch {
-                while (isActive && _restSecondsRemaining.value > 0) {
-                    delay(1000)
-                    _restSecondsRemaining.value -= 1
-                }
-                if (_restSecondsRemaining.value <= 0) {
-                    _isRestTimerActive.value = false
-                    VibrationHelper.vibrateRestFinished(getApplication())
-                    postFeedback("Tempo de descanso encerrado!")
-                }
-            }
-        }
+        if (_restSecondsRemaining.value > 0 && !_isRestTimerActive.value) runRestTimer()
     }
 
     fun addRestTime(secondsToAdd: Int) {
-        val current = _restSecondsRemaining.value
-        val newTime = (current + secondsToAdd).coerceAtLeast(0)
-        _restSecondsRemaining.value = newTime
-        if (newTime > _restSecondsTotal.value) {
-            _restSecondsTotal.value = newTime
+        val newTime = _restSecondsRemaining.value + secondsToAdd
+        if (newTime <= 0) {
+            stopRestTimer()
+            return
         }
+        _restSecondsRemaining.value = newTime
+        _restSecondsTotal.value = maxOf(_restSecondsTotal.value, newTime)
+        if (_isRestTimerActive.value) runRestTimer()
     }
 
     fun skipRestTimer() {
@@ -522,21 +550,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _restSecondsRemaining.value = 0
     }
 
-    private fun resetRestTimer() {
-        stopRestTimer()
-    }
-
     fun finishWorkout() {
         val session = _activeSession.value ?: return
         val elapsedMillis = System.currentTimeMillis() - session.startTimeMillis
         val durationMins = (elapsedMillis / 60000).toInt().coerceAtLeast(1)
 
-        var totalSets = 0
-        session.workout.exercicios.forEach { ref ->
-            val ex = repository.exercises.value.find { it.id == ref.exercicioId }
-            val sets = ref.seriesOverride ?: ex?.series ?: 3
-            totalSets += sets
-        }
+        val exerciseMap = repository.exercises.value.associateBy { it.id }
+        val totalSets = session.workout.exercicios.sumOf { it.seriesFor(exerciseMap[it.exercicioId]) }
         val completedCount = session.completedSets.values.count { it }
 
         _workoutFinishedSummary.value = WorkoutSummary(
@@ -548,6 +568,11 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         stopRestTimer()
     }
 
+    /** Volta ao treino quando ele foi finalizado antes da hora. */
+    fun resumeWorkoutSession() {
+        _workoutFinishedSummary.value = null
+    }
+
     fun dismissWorkoutFinished() {
         _workoutFinishedSummary.value = null
         _activeSession.value = null
@@ -556,14 +581,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     // --- Sharing & Package Creation ---
 
     fun prepareShareWorkout(workout: Workout) {
-        val pkg = repository.createSharePackage(workout.id)
-        _workoutToShare.value = workout
-        _sharePackage.value = pkg
-        if (pkg != null) {
-            val base64 = JsonSerialization.sharePackageToBase64(pkg)
-            val bitmap = QrCodeHelper.generateQrBitmap(base64, size = 512)
-            _qrCodeBitmap.value = bitmap
-        }
+        shareWorkoutId.value = workout.id
     }
 
     fun openQrCodeDialog() {
@@ -643,25 +661,77 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _showSettingsDialog.value = false
     }
 
-    fun getFullBackupJson(): String {
-        val backup = repository.exportFullBackup()
-        return JsonSerialization.fullBackupToJson(backup)
+    fun importFullBackupJson(json: String, replaceAll: Boolean) {
+        // Fecha o diálogo nos dois casos: o aviso apareceria atrás dele
+        _showSettingsDialog.value = false
+        JsonSerialization.parseFullBackup(json)
+            .onSuccess {
+                repository.importFullBackup(it, replaceAll)
+                postFeedback("Backup importado com sucesso!")
+            }
+            .onFailure { postFeedback(it.message ?: "Erro ao importar backup.") }
     }
 
-    fun importFullBackupJson(json: String, replaceAll: Boolean) {
-        val result = JsonSerialization.parseFullBackup(json)
-        if (result.isSuccess) {
-            repository.importFullBackup(result.getOrThrow(), replaceAll)
-            postFeedback("Backup importado com sucesso!")
-            _showSettingsDialog.value = false
-        } else {
-            postFeedback(result.exceptionOrNull()?.message ?: "Erro ao importar backup.")
+    // --- Arquivos (sempre fora da thread principal) ---
+
+    fun importBackupFile(uri: Uri) = readFile(uri) { importFullBackupJson(it, replaceAll = false) }
+
+    fun importWorkoutFile(uri: Uri) = readFile(uri) { analyzeImportPayload(it) }
+
+    fun exportBackupFile(uri: Uri) {
+        _showSettingsDialog.value = false
+        writeFile(uri, JsonSerialization.fullBackupToJson(repository.exportFullBackup()))
+    }
+
+    fun exportWorkoutFile(uri: Uri) {
+        val pkg = _sharePackage.value ?: return
+        writeFile(uri, JsonSerialization.sharePackageToJson(pkg))
+    }
+
+    private fun readFile(uri: Uri, onRead: (String) -> Unit) {
+        viewModelScope.launch {
+            val text = try {
+                withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { it.readTextLimited() }
+                }
+            } catch (e: IOException) {
+                null
+            } catch (e: SecurityException) {
+                null
+            }
+            if (text == null) {
+                _showSettingsDialog.value = false
+                postFeedback("Não foi possível ler o arquivo.")
+            } else {
+                onRead(text)
+            }
         }
     }
+
+    private fun writeFile(uri: Uri, content: String) {
+        viewModelScope.launch {
+            val saved = try {
+                withContext(Dispatchers.IO) {
+                    resolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) } != null
+                }
+            } catch (e: IOException) {
+                false
+            } catch (e: SecurityException) {
+                false
+            }
+            postFeedback(if (saved) "Arquivo salvo." else "Não foi possível salvar o arquivo.")
+        }
+    }
+
+    private val resolver get() = getApplication<Application>().contentResolver
 
     fun resetToDefaults() {
         repository.resetToDefaults()
         postFeedback("Biblioteca restaurada para os exercícios padrão.")
         _showSettingsDialog.value = false
+    }
+
+    private companion object {
+        const val KEY_THEME = "theme_mode"
     }
 }

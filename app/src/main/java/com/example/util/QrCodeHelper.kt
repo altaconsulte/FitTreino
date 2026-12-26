@@ -12,15 +12,16 @@ object QrCodeHelper {
 
     fun generateQrBitmap(
         content: String,
-        size: Int = 512,
+        size: Int = 1024,
         foregroundColor: Int = Color.BLACK,
         backgroundColor: Int = Color.WHITE
     ): Bitmap? {
         return try {
+            // Nível L: maior capacidade; o código é lido de uma tela, sem risco de dano
             val hints = EnumMap<EncodeHintType, Any>(EncodeHintType::class.java).apply {
                 put(EncodeHintType.CHARACTER_SET, "UTF-8")
-                put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M)
-                put(EncodeHintType.MARGIN, 1)
+                put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.L)
+                put(EncodeHintType.MARGIN, 2)
             }
             val bitMatrix = QRCodeWriter().encode(
                 content,
