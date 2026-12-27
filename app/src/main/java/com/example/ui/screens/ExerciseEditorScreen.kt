@@ -118,7 +118,7 @@ fun ExerciseEditorScreen(
                     value = grupo.displayName,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Grupo muscular") },
+                    label = { Text("Grupo") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = groupExpanded) },
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier

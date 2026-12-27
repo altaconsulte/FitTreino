@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ConflictAction
 import com.example.data.FitTreinoRepository
 import com.example.data.JsonSerialization
+import com.example.model.ActiveExercise
+import com.example.model.ActiveWorkout
 import com.example.model.Exercise
 import com.example.model.MuscleGroup
 import com.example.model.Visit
@@ -18,7 +20,13 @@ import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
+import com.example.util.alphabetical
+import com.example.util.matching
+import com.example.util.nowMinutes
 import com.example.util.readTextLimited
+import com.example.util.todayIso
+import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -32,8 +40,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.util.UUID
 
 enum class BottomTab(val title: String) {
     EXERCICIOS("Exercícios"),
@@ -73,16 +79,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _searchQuery,
         _selectedMuscleFilter
     ) { list, query, filter ->
-        list.filter { exercise ->
-            val matchesFilter = filter == null || exercise.grupoMuscular == filter
-            val matchesQuery = query.isBlank() || 
-                exercise.nome.contains(query, ignoreCase = true) ||
-                exercise.grupoMuscular.displayName.contains(query, ignoreCase = true) ||
-                exercise.maquina.contains(query, ignoreCase = true) ||
-                exercise.observacoes.contains(query, ignoreCase = true)
-            matchesFilter && matchesQuery
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), repository.exercises.value)
+        list.matching(query, filter).alphabetical()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), repository.exercises.value.alphabetical())
 
     // Exercise Dialogs State
     private val _showExerciseEditor = MutableStateFlow(false)
@@ -127,6 +125,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     // Visualização do treino, somente leitura
     private val _viewingWorkout = MutableStateFlow<Workout?>(null)
     val viewingWorkout: StateFlow<Workout?> = _viewingWorkout.asStateFlow()
+
+    // Treino em andamento e evolução
+    private val _showActiveWorkout = MutableStateFlow(false)
+    val showActiveWorkout: StateFlow<Boolean> = _showActiveWorkout.asStateFlow()
+
+    private val _showProgress = MutableStateFlow(false)
+    val showProgress: StateFlow<Boolean> = _showProgress.asStateFlow()
 
     // Visitas
     private val _visitFilter = MutableStateFlow(VisitFilter())
@@ -431,6 +436,52 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun closeWorkoutView() {
         _viewingWorkout.value = null
+    }
+
+    // --- Treino em andamento e evolução ---
+
+    /** Começa o treino do zero, no lugar de outro que esteja em andamento. */
+    fun startWorkout(workout: Workout) {
+        repository.setActiveWorkout(ActiveWorkout.from(workout, repository.exercises.value, todayIso(), nowMinutes()))
+        _showActiveWorkout.value = true
+    }
+
+    fun resumeWorkout() {
+        _showActiveWorkout.value = true
+    }
+
+    /** Sai da tela; o treino continua em andamento. */
+    fun leaveActiveWorkout() {
+        _showActiveWorkout.value = false
+    }
+
+    fun updateActiveExercise(index: Int, change: (ActiveExercise) -> ActiveExercise) {
+        repository.setActiveWorkout(repository.activeWorkout.value?.updateExercise(index, change))
+    }
+
+    fun discardActiveWorkout() {
+        repository.setActiveWorkout(null)
+        _showActiveWorkout.value = false
+        postFeedback("Treino descartado.")
+    }
+
+    fun finishActiveWorkout() {
+        if (repository.finishActiveWorkout() == null) return
+        _showActiveWorkout.value = false
+        postFeedback("Treino concluído. Veja em Evolução.")
+    }
+
+    fun openProgress() {
+        _showProgress.value = true
+    }
+
+    fun closeProgress() {
+        _showProgress.value = false
+    }
+
+    fun deleteSession(sessionId: String) {
+        repository.deleteSession(sessionId)
+        postFeedback("Registro excluído.")
     }
 
     // --- Visitas ---

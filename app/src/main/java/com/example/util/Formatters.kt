@@ -7,6 +7,7 @@ import kotlin.math.roundToLong
 /** Limites aplicados tanto aos formulários quanto aos dados importados. */
 object Limits {
     val SERIES = 1..50
+    val REPETICOES = 1..9999
     val DESCANSO_SEGUNDOS = 0..3600
     const val CARGA_MAX = 5000.0
     const val REFERENCIA_CHARS = 60

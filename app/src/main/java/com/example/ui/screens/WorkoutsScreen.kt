@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
@@ -23,7 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,6 +41,7 @@ import com.example.ui.components.EmptyState
 import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
+import com.example.ui.components.SecondaryButton
 import com.example.ui.icons.AppIcons
 import com.example.util.plural
 
@@ -52,6 +56,8 @@ fun WorkoutsScreen(
     val allExercises by viewModel.repository.exercises.collectAsState()
     val pendingDelete by viewModel.workoutPendingDelete.collectAsState()
     val exerciseMap = remember(allExercises) { allExercises.associateBy { it.id } }
+    val active by viewModel.repository.activeWorkout.collectAsState()
+    var pendingStart by remember { mutableStateOf<Workout?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
         if (workouts.isEmpty()) {
@@ -74,10 +80,28 @@ fun WorkoutsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item(key = "evolucao") {
+                    SecondaryButton(
+                        text = "Evolução das cargas",
+                        icon = AppIcons.ShowChart,
+                        onClick = { viewModel.openProgress() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_open_progress")
+                    )
+                }
                 items(workouts, key = { it.id }) { workout ->
                     WorkoutCard(
                         workout = workout,
                         exerciseMap = exerciseMap,
+                        inProgress = active?.treinoId == workout.id,
+                        onStart = {
+                            when (active?.treinoId) {
+                                null -> viewModel.startWorkout(workout)
+                                workout.id -> viewModel.resumeWorkout()
+                                else -> pendingStart = workout
+                            }
+                        },
                         onView = { viewModel.openWorkoutView(workout) },
                         onEdit = { viewModel.openEditWorkout(workout) },
                         onDuplicate = { viewModel.duplicateWorkout(workout) },
@@ -90,6 +114,20 @@ fun WorkoutsScreen(
                 }
             }
         }
+    }
+
+    pendingStart?.let { workout ->
+        ConfirmDialog(
+            title = "Há um treino em andamento",
+            message = "Para iniciar \"${workout.nome}\", o que foi anotado em \"${active?.treinoNome.orEmpty()}\" será descartado.",
+            confirmLabel = "Descartar e iniciar",
+            confirmTestTag = "btn_confirm_restart",
+            onConfirm = {
+                pendingStart = null
+                viewModel.startWorkout(workout)
+            },
+            onDismiss = { pendingStart = null }
+        )
     }
 
     pendingDelete?.let { workout ->
@@ -108,6 +146,8 @@ fun WorkoutsScreen(
 fun WorkoutCard(
     workout: Workout,
     exerciseMap: Map<String, Exercise>,
+    inProgress: Boolean,
+    onStart: () -> Unit,
     onView: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -199,16 +239,29 @@ fun WorkoutCard(
                 }
             }
 
-            PrimaryButton(
-                text = "Ver treino",
-                icon = AppIcons.Visibility,
-                enabled = items.isNotEmpty(),
-                onClick = onView,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .testTag("btn_view_workout_${workout.id}")
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 10.dp)
+            ) {
+                SecondaryButton(
+                    text = "Ver",
+                    icon = AppIcons.Visibility,
+                    enabled = items.isNotEmpty(),
+                    onClick = onView,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("btn_view_workout_${workout.id}")
+                )
+                PrimaryButton(
+                    text = if (inProgress) "Continuar" else "Iniciar",
+                    icon = Icons.Default.PlayArrow,
+                    enabled = items.any { it.second != null },
+                    onClick = onStart,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("btn_start_workout_${workout.id}")
+                )
+            }
         }
     }
 }

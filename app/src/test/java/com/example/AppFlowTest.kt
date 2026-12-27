@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import com.example.data.JsonSerialization
 import com.example.model.Visit
@@ -51,6 +53,8 @@ class AppFlowTest {
         rule.runOnUiThread {
             viewModel.repository.resetToDefaults()
             viewModel.repository.visits.value.forEach { viewModel.repository.deleteVisit(it.id) }
+            viewModel.repository.sessions.value.forEach { viewModel.repository.deleteSession(it.id) }
+            viewModel.repository.setActiveWorkout(null)
         }
     }
 
@@ -67,6 +71,47 @@ class AppFlowTest {
         rule.onNodeWithText("6. Tríceps Corda no Pulley").assertIsDisplayed()
 
         tap("btn_close_workout_view")
+        rule.onNodeWithTag("fab_add_workout").assertIsDisplayed()
+    }
+
+    @Test
+    fun runsAWorkoutAndSeesTheProgress() {
+        val start = "btn_start_workout_treino-a-peito-triceps"
+        val lastSet = viewModel.repository.workouts.value.first().exercicios.first().series - 1
+        fun finish() {
+            tap("btn_finish_active")
+            tap("btn_confirm_finish")
+        }
+        tap(start)
+        rule.onNodeWithTag("input_log_carga_0-0").assertTextEquals("50")
+        finish()
+
+        tap(start)
+        rule.onNodeWithTag("input_log_carga_0-$lastSet").performTextReplacement("55")
+        rule.onNodeWithTag("input_log_reps_0-$lastSet").performTextReplacement("6")
+        // Sair da tela não perde o que foi digitado
+        tap("btn_leave_active")
+        rule.onNodeWithText("Continuar").assertIsDisplayed()
+        tap(start)
+        rule.onNodeWithTag("input_log_carga_0-$lastSet").assertTextEquals("55")
+        tap("btn_finish_active")
+        rule.onNodeWithText("Supino Reto com Barra: 6 × 55 kg", substring = true).assertIsDisplayed()
+        tap("btn_confirm_finish")
+
+        tap(start)
+        rule.onNodeWithTag("input_log_carga_0-0").assertTextEquals("55")
+        rule.onNodeWithTag("input_log_reps_0-0").assertTextEquals("6")
+        tap("btn_discard_active")
+        tap("btn_confirm_discard")
+
+        tap("btn_open_progress")
+        rule.onNodeWithTag("dropdown_progress_exercise").performClick()
+        rule.onNodeWithText("Supino Reto com Barra").performClick()
+        rule.onNodeWithTag("progress_value").assertTextEquals("55 kg")
+        rule.onNodeWithTag("btn_delete_session_" + viewModel.repository.sessions.value.last().id).performScrollTo().performClick()
+        tap("btn_confirm_delete_session")
+        rule.onNodeWithTag("progress_value").assertTextEquals("50 kg")
+        tap("btn_close_progress")
         rule.onNodeWithTag("fab_add_workout").assertIsDisplayed()
     }
 
@@ -94,6 +139,8 @@ class AppFlowTest {
         tap("btn_save_workout")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Treino C"))
         rule.onNodeWithText("Treino C").assertIsDisplayed()
+        // O aviso de treino salvo cobre o botão do último cartão por alguns segundos
+        rule.mainClock.advanceTimeBy(6_000)
         tap("btn_view_workout_" + viewModel.repository.workouts.value.first { it.nome == "Treino C" }.id)
         rule.onNodeWithText("1. Afundo").assertIsDisplayed()
         rule.onNodeWithText("4").assertIsDisplayed()
@@ -103,6 +150,7 @@ class AppFlowTest {
     @Test
     fun replacesAnExerciseInUseBeforeDeletingIt() {
         tap("tab_exercicios")
+        rule.onNodeWithTag("input_search_exercise").performTextInput("supino reto com barra")
         rule.onNodeWithContentDescription("Opções de Supino Reto com Barra").performClick()
         tap("btn_delete_exercise_ex-supino-reto")
         tap("btn_conflict_replace")

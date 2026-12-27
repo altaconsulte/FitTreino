@@ -2,11 +2,14 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.model.ActiveWorkout
 import com.example.model.Exercise
 import com.example.model.FullBackupPackage
 import com.example.model.Visit
 import com.example.model.Workout
+import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
+import com.example.util.normalizedForSearch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +39,14 @@ class FitTreinoRepository(context: Context) {
     private val _visits = MutableStateFlow<List<Visit>>(emptyList())
     val visits: StateFlow<List<Visit>> = _visits.asStateFlow()
 
+    /** Treinos concluídos. */
+    private val _sessions = MutableStateFlow<List<WorkoutSession>>(emptyList())
+    val sessions: StateFlow<List<WorkoutSession>> = _sessions.asStateFlow()
+
+    /** Gravado a cada alteração: o Android pode encerrar o app no meio do treino. */
+    private val _activeWorkout = MutableStateFlow<ActiveWorkout?>(null)
+    val activeWorkout: StateFlow<ActiveWorkout?> = _activeWorkout.asStateFlow()
+
     init {
         loadData()
     }
@@ -49,10 +60,15 @@ class FitTreinoRepository(context: Context) {
 
         _exercises.value = loadList(KEY_EXERCISES) { JsonSerialization.exerciseFromJson(it) }?.distinctBy { it.id }
             ?: InitialData.getDefaultExercises().also(::saveExercisesToPrefs)
+        addNewCatalogExercises()
         _workouts.value = loadList(KEY_WORKOUTS) { JsonSerialization.workoutFromJson(it, savedExercises) }?.distinctBy { it.id }
             ?: InitialData.getDefaultWorkouts().also(::saveWorkoutsToPrefs)
 
         _visits.value = loadList(KEY_VISITS) { JsonSerialization.visitFromJson(it) }.orEmpty().distinctBy { it.id }.newestFirst()
+
+        _sessions.value = loadList(KEY_SESSIONS) { JsonSerialization.sessionFromJson(it) }.orEmpty().distinctBy { it.id }
+        _activeWorkout.value = prefs.getString(KEY_ACTIVE_WORKOUT, null)
+            ?.let { runCatching { JsonSerialization.activeWorkoutFromJson(JSONObject(it)) }.getOrNull() }
 
         // Séries, repetições, carga e intervalo saíram do exercício e foram para o treino. Os dois lados
         // são gravados juntos: salvar só o exercício apagaria valores de que o treino antigo ainda depende.
@@ -62,6 +78,26 @@ class FitTreinoRepository(context: Context) {
                 .putString(KEY_WORKOUTS, workoutsToJson(_workouts.value))
                 .apply()
         }
+    }
+
+    /**
+     * Leva os exercícios novos do catálogo a quem já tinha o app, uma única vez: o que a pessoa
+     * excluir depois não volta, e nomes que ela já cadastrou não são duplicados.
+     */
+    private fun addNewCatalogExercises() {
+        if (prefs.getInt(KEY_CATALOG_VERSION, 0) >= ExerciseCatalog.VERSION) return
+        val ids = _exercises.value.map { it.id }.toSet()
+        val names = _exercises.value.map { it.nome.normalizedForSearch() }.toSet()
+        val added = ExerciseCatalog.exercises.filter { it.id !in ids && it.nome.normalizedForSearch() !in names }
+        if (added.isNotEmpty()) {
+            _exercises.value += added
+            // O formato antigo ainda não migrado é gravado junto com os treinos, em loadData
+            val saved = runCatching { JSONArray(prefs.getString(KEY_EXERCISES, null) ?: "[]") }.getOrDefault(JSONArray())
+            if (JsonSerialization.indexById(saved).values.none(JsonSerialization::isLegacyExercise)) {
+                saveExercisesToPrefs(_exercises.value)
+            }
+        }
+        prefs.edit().putInt(KEY_CATALOG_VERSION, ExerciseCatalog.VERSION).apply()
     }
 
     /**
@@ -239,6 +275,42 @@ class FitTreinoRepository(context: Context) {
         saveWorkoutsToPrefs(updated)
     }
 
+    // --- Treino em andamento e registros ---
+
+    fun setActiveWorkout(active: ActiveWorkout?) {
+        _activeWorkout.value = active
+        prefs.edit()
+            .putString(KEY_ACTIVE_WORKOUT, active?.let { JsonSerialization.activeWorkoutToJson(it).toString() })
+            .apply()
+    }
+
+    /** Registra o que foi feito e leva a última série de cada exercício para o treino. */
+    fun finishActiveWorkout(): WorkoutSession? {
+        val active = _activeWorkout.value ?: return null
+        val logs = active.logs()
+        if (logs.isEmpty()) return null
+        val session = WorkoutSession(
+            treinoId = active.treinoId,
+            treinoNome = active.treinoNome,
+            data = active.data,
+            inicio = active.inicio,
+            exercicios = logs
+        )
+        setSessions(_sessions.value + session)
+        _workouts.value.find { it.id == active.treinoId }?.let { updateWorkout(active.nextPlan(it)) }
+        setActiveWorkout(null)
+        return session
+    }
+
+    fun deleteSession(sessionId: String) = setSessions(_sessions.value.filter { it.id != sessionId })
+
+    private fun setSessions(list: List<WorkoutSession>) {
+        _sessions.value = list
+        prefs.edit()
+            .putString(KEY_SESSIONS, JSONArray(list.map(JsonSerialization::sessionToJson)).toString())
+            .apply()
+    }
+
     // --- Visitas ---
 
     /** Inclui a visita ou atualiza a que tem o mesmo ID. */
@@ -366,7 +438,8 @@ class FitTreinoRepository(context: Context) {
             dataExportacao = System.currentTimeMillis(),
             exercicios = _exercises.value,
             treinos = _workouts.value,
-            visitas = _visits.value
+            visitas = _visits.value,
+            registros = _sessions.value
         )
     }
 
@@ -377,6 +450,7 @@ class FitTreinoRepository(context: Context) {
             saveExercisesToPrefs(backup.exercicios)
             saveWorkoutsToPrefs(backup.treinos)
             setVisits(backup.visitas)
+            setSessions(backup.registros)
         } else {
             // Merge: o mesmo ID é atualizado; mesmo nome com outro ID reaproveita o exercício local
             val byId = _exercises.value.associateByTo(LinkedHashMap()) { it.id }
@@ -409,6 +483,12 @@ class FitTreinoRepository(context: Context) {
 
             val importedVisitIds = backup.visitas.map { it.id }.toSet()
             setVisits(_visits.value.filter { it.id !in importedVisitIds } + backup.visitas)
+
+            val importedSessionIds = backup.registros.map { it.id }.toSet()
+            val importedSessions = backup.registros.map { session ->
+                session.copy(exercicios = session.exercicios.map { it.copy(exercicioId = idMapping[it.exercicioId] ?: it.exercicioId) })
+            }
+            setSessions(_sessions.value.filter { it.id !in importedSessionIds } + importedSessions)
         }
     }
 
@@ -420,7 +500,7 @@ class FitTreinoRepository(context: Context) {
             .first { it.trim().lowercase() !in taken }
     }
 
-    /** As visitas são um registro pessoal e não fazem parte da lista padrão, por isso são mantidas. */
+    /** Visitas e treinos concluídos são registros pessoais e não fazem parte da lista padrão, por isso são mantidas. */
     fun resetToDefaults() {
         val defExercises = InitialData.getDefaultExercises()
         val defWorkouts = InitialData.getDefaultWorkouts()
@@ -434,6 +514,9 @@ class FitTreinoRepository(context: Context) {
         private const val KEY_EXERCISES = "key_exercises_json"
         private const val KEY_WORKOUTS = "key_workouts_json"
         private const val KEY_VISITS = "key_visits_json"
+        private const val KEY_SESSIONS = "key_sessions_json"
+        private const val KEY_ACTIVE_WORKOUT = "key_active_workout_json"
+        private const val KEY_CATALOG_VERSION = "catalog_version"
         private const val SUFFIX_CORRUPTED = "_corrompido"
     }
 }

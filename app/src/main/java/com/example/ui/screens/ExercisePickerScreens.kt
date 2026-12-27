@@ -29,10 +29,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
+import com.example.model.MuscleGroup
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
 import com.example.ui.components.SecondaryButton
+import com.example.util.alphabetical
+import com.example.util.matching
 import com.example.util.plural
 
 /** Escolha dos exercícios que compõem um treino. */
@@ -48,7 +51,8 @@ fun ExercisePickerScreen(
 
     ExerciseSearchList(
         title = "Escolher exercícios",
-        exercises = allExercises,
+        // O que já está no treino vem primeiro, para não se perder na lista
+        exercises = remember(allExercises) { allExercises.alphabetical().sortedByDescending { it.id in initialSelection } },
         snackbarHostState = snackbarHostState,
         onDismiss = onDismiss,
         bottomBar = {
@@ -90,7 +94,7 @@ fun ReplaceExerciseScreen(
     ExerciseSearchList(
         title = "Escolher substituto",
         subtitle = "Ele entra no lugar de \"${exercise.nome}\" em todos os treinos, e o original é excluído.",
-        exercises = candidates,
+        exercises = remember(candidates) { candidates.alphabetical() },
         snackbarHostState = snackbarHostState,
         onDismiss = onDismiss,
         bottomBar = {
@@ -119,7 +123,8 @@ private fun ExerciseSearchList(
     row: @Composable (Exercise) -> Unit
 ) {
     var search by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(exercises, search) { exercises.matching(search) }
+    var group by rememberSaveable { mutableStateOf<MuscleGroup?>(null) }
+    val filtered = remember(exercises, search, group) { exercises.matching(search, group) }
 
     BackHandler(onBack = onDismiss)
 
@@ -147,6 +152,7 @@ private fun ExerciseSearchList(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("input_search_picker")
             )
+            MuscleFilterRow(selected = group, onSelect = { group = it })
             LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                 if (filtered.isEmpty()) {
                     item {

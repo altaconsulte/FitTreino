@@ -1,33 +1,45 @@
 package com.example
 
-import android.graphics.Bitmap
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ConflictAction
+import com.example.data.ExerciseCatalog
 import com.example.data.FitTreinoRepository
 import com.example.data.InitialData
 import com.example.data.JsonSerialization
+import com.example.model.ActiveWorkout
 import com.example.model.Exercise
+import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
+import com.example.model.SetDraft
+import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.model.VisitFilter
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
+import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.components.niceTicks
+import com.example.util.matching
 import com.example.ui.theme.ThemeMode
+import com.example.util.ProgressMetric
 import com.example.util.QrCodeHelper
 import com.example.util.formatCarga
+import com.example.util.normalizedForSearch
 import com.example.util.parseCarga
+import com.example.util.progressOf
+import com.example.util.valueOf
 import com.example.util.visitsMessage
 import com.example.util.workoutInstructions
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
-import com.google.zxing.ReaderException
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import org.junit.Assert.assertEquals
@@ -311,6 +323,165 @@ class StabilityTest {
         val text = workoutInstructions(pkg)
         assertTrue(text.contains("copie a próxima mensagem"))
         assertTrue(JsonSerialization.parseSharePackage(text).isFailure)
+    }
+
+    // --- Catálogo ---
+
+    @Test
+    fun catalogIsCompleteAndHasNoDuplicates() {
+        val all = InitialData.getDefaultExercises()
+        assertEquals(all.size, all.map { it.id }.toSet().size)
+        assertEquals(all.size, all.map { it.nome.normalizedForSearch() }.toSet().size)
+        assertTrue(all.all { it.nome.isNotBlank() && it.maquina.isNotBlank() && it.observacoes.isNotBlank() })
+        MuscleGroup.entries.filter { it != MuscleGroup.OUTRO }.forEach { group -> assertTrue(all.count { it.grupoMuscular == group } >= 15) }
+    }
+
+    @Test
+    fun existingUsersReceiveTheCatalogOnce() {
+        val mine = Exercise("meu", "flexao de braco", MuscleGroup.PEITO, "Chão", "Do meu jeito")
+        val prefs = app.getSharedPreferences("fittreino_storage", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear()
+            .putString("key_exercises_json", org.json.JSONArray(listOf(JsonSerialization.exerciseToJson(mine))).toString())
+            .commit()
+
+        val updated = FitTreinoRepository(app)
+        assertEquals(mine, updated.exercises.value.first())
+        assertEquals(ExerciseCatalog.exercises.size, updated.exercises.value.size)
+        assertTrue(updated.exercises.value.none { it.id == "ex-supino-reto" })
+
+        val removed = updated.exercises.value.last()
+        updated.deleteExercise(removed.id)
+        assertEquals(updated.exercises.value, FitTreinoRepository(app).exercises.value)
+        assertTrue(FitTreinoRepository(app).exercises.value.none { it.id == removed.id })
+    }
+
+    @Test
+    fun searchIgnoresAccentsAndReadsTheExplanation() {
+        val all = InitialData.getDefaultExercises()
+        assertTrue(all.matching("triceps").any { it.nome == "Tríceps Testa com Barra W" })
+        assertTrue(all.matching("GLUTEOS").any { it.nome == "Cadeira Abdutora" })
+        assertTrue(all.matching("calistenia").all { it.grupoMuscular == MuscleGroup.CALISTENIA })
+    }
+
+    // --- Treino em andamento e evolução ---
+
+    private fun session(id: String, date: String, vararg sets: SetLog) =
+        WorkoutSession(id, "t", "Treino A", date, 600, listOf(ExerciseLog("ex-supino-reto", "Supino", sets.toList())))
+
+    private fun FitTreinoViewModel.typeSet(exercise: Int, set: Int, reps: String, carga: String) =
+        updateActiveExercise(exercise) { it.copy(sets = it.sets.mapIndexed { i, old -> if (i == set) SetDraft(reps, carga) else old }) }
+
+    @Test
+    fun startedWorkoutComesPrefilledAndSurvivesRestart() {
+        val vm = FitTreinoViewModel(app)
+        val workout = vm.repository.workouts.value.first()
+        vm.startWorkout(workout)
+        val first = vm.repository.activeWorkout.value!!.exercicios.first()
+        assertEquals(workout.exercicios.first().series, first.sets.size)
+        assertTrue(first.sets.all { it.carga == "50" && it.reps.isNotEmpty() })
+        vm.typeSet(0, 1, "7", "52,")
+        assertEquals(vm.repository.activeWorkout.value, FitTreinoRepository(app).activeWorkout.value)
+    }
+
+    @Test
+    fun finishingUpdatesThePlanWithTheLastSetOnly() {
+        val vm = FitTreinoViewModel(app)
+        val before = vm.repository.workouts.value.first()
+        val last = before.exercicios[0].series - 1
+        vm.startWorkout(before)
+        vm.typeSet(0, 0, "12", "45")
+        vm.typeSet(0, last, "8", "55,5")
+        // Mudou só o peso: as repetições da última série também valem
+        val planned = vm.repository.activeWorkout.value!!.exercicios[1].planned
+        vm.typeSet(1, before.exercicios[1].series - 1, planned.reps, "99")
+        // Mudar só a primeira série, ou pular o exercício, não altera o treino
+        vm.typeSet(2, 0, "1", "1")
+        vm.updateActiveExercise(3) { it.copy(skipped = true) }
+        vm.finishActiveWorkout()
+
+        val after = vm.repository.workouts.value.first()
+        assertEquals("8", after.exercicios[0].repeticoes)
+        assertEquals(55.5, after.exercicios[0].carga!!, 0.0)
+        assertEquals(before.exercicios[1].copy(carga = 99.0, repeticoes = planned.reps), after.exercicios[1])
+        assertEquals(before.exercicios.drop(2), after.exercicios.drop(2))
+
+        assertNull(FitTreinoRepository(app).activeWorkout.value)
+        val saved = FitTreinoRepository(app).sessions.value.single()
+        assertEquals(SetLog(12, 45.0), saved.exercicios[0].series.first())
+        assertTrue(saved.exercicios.none { it.exercicioId == before.exercicios[3].exercicioId })
+    }
+
+    @Test
+    fun timedExercisesKeepTheirUnit() {
+        fun next(planned: String): String {
+            val ref = WorkoutExerciseRef("ex-prancha-abdominal", series = 1, repeticoes = planned)
+            val workout = Workout("w", "Treino", exercicios = listOf(ref))
+            val active = ActiveWorkout.from(workout, InitialData.getDefaultExercises(), "2026-12-01", 600)
+                .updateExercise(0) { it.copy(sets = listOf(SetDraft("50", ""))) }
+            return active.nextPlan(workout).exercicios.single().repeticoes
+        }
+        assertEquals("50s", next("45s"))
+        assertEquals("50 min", next("20 min"))
+        assertEquals("50", next("10-12"))
+    }
+
+    @Test
+    fun erasedSetsAreNotRecorded() {
+        val vm = FitTreinoViewModel(app)
+        val workout = vm.repository.workouts.value.first()
+        vm.startWorkout(workout)
+        vm.typeSet(0, 0, "9", "60")
+        (1 until workout.exercicios[0].series).forEach { vm.typeSet(0, it, "", "") }
+        vm.finishActiveWorkout()
+        assertEquals(listOf(SetLog(9, 60.0)), vm.repository.sessions.value.single().exercicios[0].series)
+        assertEquals(60.0, vm.repository.workouts.value.first().exercicios[0].carga!!, 0.0)
+    }
+
+    @Test
+    fun workoutWithNothingDoneIsNotFinished() {
+        val vm = FitTreinoViewModel(app)
+        vm.startWorkout(vm.repository.workouts.value.first())
+        vm.repository.activeWorkout.value!!.exercicios.indices.forEach { i -> vm.updateActiveExercise(i) { it.copy(skipped = true) } }
+        vm.finishActiveWorkout()
+        assertTrue(vm.repository.sessions.value.isEmpty())
+        assertNotNull(vm.repository.activeWorkout.value)
+    }
+
+    @Test
+    fun sessionsGoThroughTheBackup() {
+        val saved = session("1", "2026-12-01", SetLog(10, 50.0), SetLog(8, null), SetLog(null, 52.5))
+        val backup = repository.exportFullBackup().copy(registros = listOf(saved))
+        val parsed = JsonSerialization.parseFullBackup(JsonSerialization.fullBackupToJson(backup)).getOrThrow()
+        assertEquals(listOf(saved), parsed.registros)
+        repository.importFullBackup(parsed, replaceAll = false)
+        repository.importFullBackup(parsed, replaceAll = false)
+        assertEquals(listOf(saved), FitTreinoRepository(app).sessions.value)
+    }
+
+    @Test
+    fun progressMetricsUseOnlyWhatWasLogged() {
+        val log = ExerciseLog("a", "A", listOf(SetLog(10, 60.0), SetLog(1, 75.0), SetLog(20, 40.0), SetLog(5, null)))
+        assertEquals(75.0, log.valueOf(ProgressMetric.CARGA)!!, 0.001)
+        assertEquals(80.0, log.valueOf(ProgressMetric.UM_RM)!!, 0.001)
+        assertEquals(600.0 + 75 + 800, log.valueOf(ProgressMetric.VOLUME)!!, 0.001)
+        assertEquals(20.0, log.valueOf(ProgressMetric.REPETICOES)!!, 0.001)
+        val bodyweight = ExerciseLog("a", "A", listOf(SetLog(12)))
+        assertNull(bodyweight.valueOf(ProgressMetric.CARGA))
+        assertNull(bodyweight.valueOf(ProgressMetric.VOLUME))
+    }
+
+    @Test
+    fun progressGoesFromOldestToNewest() {
+        val sessions = listOf(session("2", "2027-01-05", SetLog(8, 55.0)), session("1", "2026-12-01", SetLog(8, 50.0)))
+        assertEquals(listOf(50.0, 55.0), progressOf(sessions, "ex-supino-reto", ProgressMetric.CARGA).map { it.value })
+    }
+
+    @Test
+    fun chartTicksCoverTheData() {
+        listOf(50.0 to 52.5, 50.0 to 50.0, 0.0 to 0.0, 3.0 to 4870.0, 12.0 to 13.0).forEach { (min, max) ->
+            val ticks = niceTicks(min, max)
+            assertTrue("$min..$max -> $ticks", ticks.first() <= min + 1e-6 && ticks.last() >= max - 1e-6 && ticks.size in 2..7)
+        }
     }
 
     // --- ViewModel ---
