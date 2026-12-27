@@ -30,6 +30,7 @@ import com.example.ui.components.FitTopAppBar
 import com.example.ui.components.SettingsBackupDialog
 import com.example.ui.screens.ExerciseEditorScreen
 import com.example.ui.screens.ExercisesScreen
+import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.ReplaceExerciseScreen
 import com.example.ui.screens.ShareScreen
 import com.example.ui.screens.VisitEditorScreen
@@ -75,6 +76,7 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val showExerciseEditor by viewModel.showExerciseEditor.collectAsState()
 
     val showVisitEditor by viewModel.showVisitEditor.collectAsState()
+    val showProgress by viewModel.showProgress.collectAsState()
     val visits by viewModel.repository.visits.collectAsState()
     val showReplacePicker by viewModel.showReplaceExercisePicker.collectAsState()
     val pendingDelete by viewModel.exercisePendingDelete.collectAsState()
@@ -114,6 +116,8 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             viewModel = viewModel,
             snackbarHostState = snackbarHostState
         )
+
+        showProgress -> ProgressScreen(viewModel = viewModel)
 
         exerciseToReplace != null -> ReplaceExerciseScreen(
             exercise = exerciseToReplace,

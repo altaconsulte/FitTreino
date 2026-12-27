@@ -10,18 +10,26 @@ import com.example.data.FitTreinoRepository
 import com.example.data.InitialData
 import com.example.data.JsonSerialization
 import com.example.model.Exercise
+import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
+import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.model.VisitFilter
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.SetDraft
+import com.example.ui.components.niceTicks
 import com.example.ui.theme.ThemeMode
+import com.example.util.ProgressMetric
 import com.example.util.QrCodeHelper
 import com.example.util.formatCarga
 import com.example.util.parseCarga
+import com.example.util.progressOf
+import com.example.util.suggestLoads
+import com.example.util.valueOf
 import com.example.util.visitsMessage
 import com.example.util.workoutInstructions
 import com.google.zxing.BinaryBitmap
@@ -311,6 +319,81 @@ class StabilityTest {
         val text = workoutInstructions(pkg)
         assertTrue(text.contains("copie a próxima mensagem"))
         assertTrue(JsonSerialization.parseSharePackage(text).isFailure)
+    }
+
+    // --- Cargas ---
+
+    private fun loadVisit(id: String, date: String, reference: String, vararg sets: SetLog) =
+        Visit(id, date, 600, referencia = reference, treinoId = "t", treinoNome = "Treino A",
+            cargas = listOf(ExerciseLog("ex-supino-reto", "Supino", sets.toList())))
+
+    @Test
+    fun loadsSurviveRestartAndBackup() {
+        val visit = loadVisit("1", "2026-12-01", "João", SetLog(10, 50.0), SetLog(8, null), SetLog(null, 52.5))
+        repository.saveVisit(visit)
+        assertEquals(visit, FitTreinoRepository(app).visits.value.single())
+        val json = JsonSerialization.fullBackupToJson(repository.exportFullBackup())
+        assertEquals(visit, JsonSerialization.parseFullBackup(json).getOrThrow().visitas.single())
+    }
+
+    @Test
+    fun progressMetricsUseOnlyWhatWasLogged() {
+        val log = ExerciseLog("a", "A", listOf(SetLog(10, 60.0), SetLog(1, 75.0), SetLog(20, 40.0), SetLog(5, null)))
+        assertEquals(75.0, log.valueOf(ProgressMetric.CARGA)!!, 0.001)
+        assertEquals(80.0, log.valueOf(ProgressMetric.UM_RM)!!, 0.001)
+        assertEquals(600.0 + 75 + 800, log.valueOf(ProgressMetric.VOLUME)!!, 0.001)
+        assertEquals(20.0, log.valueOf(ProgressMetric.REPETICOES)!!, 0.001)
+        val bodyweight = ExerciseLog("a", "A", listOf(SetLog(12)))
+        assertNull(bodyweight.valueOf(ProgressMetric.CARGA))
+        assertNull(bodyweight.valueOf(ProgressMetric.VOLUME))
+    }
+
+    @Test
+    fun progressGoesFromOldestToNewest() {
+        val visits = listOf(
+            loadVisit("2", "2027-01-05", "", SetLog(8, 55.0)),
+            loadVisit("1", "2026-12-01", "", SetLog(8, 50.0))
+        )
+        assertEquals(listOf(50.0, 55.0), progressOf(visits, "ex-supino-reto", ProgressMetric.CARGA).map { it.value })
+    }
+
+    @Test
+    fun suggestionNeverComesFromAnotherReference() {
+        val ref = WorkoutExerciseRef("ex-supino-reto", repeticoes = "8-10", carga = 40.0)
+        val visits = listOf(
+            loadVisit("1", "2026-12-01", "João", SetLog(10, 50.0)),
+            loadVisit("2", "2026-12-10", "Maria", SetLog(10, 20.0)),
+            loadVisit("3", "2026-12-30", "João", SetLog(10, 90.0))
+        )
+        fun suggestion(reference: String) =
+            suggestLoads("ex-supino-reto", ref, visits, Visit("novo", "2026-12-20", 600, referencia = reference))!!
+        assertEquals(50.0, suggestion("joao").setAt(3).carga!!, 0.0)
+        assertEquals(20.0, suggestion("Maria").setAt(0).carga!!, 0.0)
+        assertEquals(SetLog(8, 40.0), suggestion("Pedro").setAt(0))
+        assertEquals("8-10", suggestion("Pedro").repsText(0))
+    }
+
+    @Test
+    fun changingTheWorkoutKeepsWhatWasTyped() {
+        val vm = FitTreinoViewModel(app)
+        val (a, b) = vm.repository.workouts.value
+        vm.openCreateVisit()
+        vm.setVisitWorkout(a)
+        assertEquals(a.exercicios.first().series, vm.visitLogDraft.value.exercicios.first().sets.size)
+        vm.updateVisitSet(0, 1, SetDraft("8", "52,5"))
+        vm.setVisitWorkout(b)
+        vm.saveVisit(Visit("v", "2026-12-01", 600))
+        val saved = vm.repository.visits.value.single()
+        assertEquals(b.nome, saved.treinoNome)
+        assertEquals(listOf(ExerciseLog("ex-supino-reto", "Supino Reto com Barra", listOf(SetLog(8, 52.5)))), saved.cargas)
+    }
+
+    @Test
+    fun chartTicksCoverTheData() {
+        listOf(50.0 to 52.5, 50.0 to 50.0, 0.0 to 0.0, 3.0 to 4870.0, 12.0 to 13.0).forEach { (min, max) ->
+            val ticks = niceTicks(min, max)
+            assertTrue("$min..$max -> $ticks", ticks.first() <= min + 1e-6 && ticks.last() >= max - 1e-6 && ticks.size in 2..7)
+        }
     }
 
     // --- ViewModel ---

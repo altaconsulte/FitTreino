@@ -2,8 +2,10 @@ package com.example.data
 
 import android.util.Base64
 import com.example.model.Exercise
+import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
+import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
@@ -152,10 +154,40 @@ object JsonSerialization {
             put("fim", visit.fim ?: JSONObject.NULL)
             put("referencia", visit.referencia)
             put("observacao", visit.observacao)
+            put("treinoId", visit.treinoId ?: JSONObject.NULL)
+            put("treino", visit.treinoNome)
+            put("cargas", JSONArray(visit.cargas.map(::exerciseLogToJson)))
         }
     }
 
+    private fun exerciseLogToJson(log: ExerciseLog): JSONObject {
+        return JSONObject().apply {
+            put("exercicioId", log.exercicioId)
+            put("nome", log.nome)
+            put("series", JSONArray(log.series.map { set ->
+                JSONObject()
+                    .put("repeticoes", set.repeticoes ?: JSONObject.NULL)
+                    .put("carga", set.carga ?: JSONObject.NULL)
+            }))
+        }
+    }
+
+    private fun exerciseLogFromJson(json: JSONObject): ExerciseLog {
+        val sets = json.optJSONArray("series") ?: JSONArray()
+        return ExerciseLog(
+            exercicioId = json.getString("exercicioId"),
+            nome = json.requiredName(),
+            series = (0 until sets.length()).mapNotNull { sets.optJSONObject(it) }.map { set ->
+                SetLog(
+                    repeticoes = if (set.isNull("repeticoes")) null else set.optInt("repeticoes").takeIf { it in Limits.REPETICOES },
+                    carga = set.cargaOrNull("carga")
+                )
+            }.filterNot { it.isEmpty }
+        )
+    }
+
     fun visitFromJson(json: JSONObject): Visit {
+        val cargas = json.optJSONArray("cargas") ?: JSONArray()
         val data = json.getString("data")
         val inicio = json.getInt("inicio")
         require(isoToUtcMillis(data) != null && inicio in 0 until MINUTES_IN_DAY) { "visita com data ou hora inválida" }
@@ -165,7 +197,13 @@ object JsonSerialization {
             inicio = inicio,
             fim = if (json.isNull("fim")) null else json.optInt("fim").takeIf { it > inicio && it < MINUTES_IN_DAY },
             referencia = json.text("referencia", "").take(Limits.REFERENCIA_CHARS),
-            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS)
+            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS),
+            treinoId = json.text("treinoId", "").ifBlank { null },
+            treinoNome = json.text("treino", ""),
+            // Uma anotação ilegível não descarta a visita
+            cargas = (0 until cargas.length())
+                .mapNotNull { runCatching { exerciseLogFromJson(cargas.getJSONObject(it)) }.getOrNull() }
+                .filter { it.series.isNotEmpty() }
         )
     }
 

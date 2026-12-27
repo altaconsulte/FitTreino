@@ -17,7 +17,10 @@ import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.theme.ThemeMode
+import com.example.util.Limits
+import com.example.util.LoadSuggestion
 import com.example.util.QrCodeHelper
+import com.example.util.formatCarga
 import com.example.util.readTextLimited
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -137,6 +140,12 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _visitEditing = MutableStateFlow<Visit?>(null)
     val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
+
+    private val _visitLogDraft = MutableStateFlow(VisitLogDraft())
+    val visitLogDraft: StateFlow<VisitLogDraft> = _visitLogDraft.asStateFlow()
+
+    private val _showProgress = MutableStateFlow(false)
+    val showProgress: StateFlow<Boolean> = _showProgress.asStateFlow()
 
     // Sharing & Import
     private val shareWorkoutId = MutableStateFlow<String?>(null)
@@ -444,11 +453,15 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openCreateVisit() {
         _visitEditing.value = null
+        _visitLogDraft.value = VisitLogDraft()
         _showVisitEditor.value = true
     }
 
     fun openEditVisit(visit: Visit) {
         _visitEditing.value = visit
+        // Se o treino foi excluído, o nome guardado na visita continua valendo
+        val workout = repository.workouts.value.find { it.id == visit.treinoId }
+        _visitLogDraft.value = VisitLogDraft.from(workout, visit.cargas, repository.exercises.value, visit.treinoNome)
         _showVisitEditor.value = true
     }
 
@@ -457,7 +470,49 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _visitEditing.value = null
     }
 
-    fun saveVisit(visit: Visit) {
+    fun setVisitWorkout(workout: Workout?) {
+        _visitLogDraft.value = VisitLogDraft.from(workout, _visitLogDraft.value.toLogs(), repository.exercises.value)
+    }
+
+    fun updateVisitSet(exerciseIndex: Int, setIndex: Int, set: SetDraft) {
+        _visitLogDraft.value = _visitLogDraft.value.updateExercise(exerciseIndex) { draft ->
+            draft.copy(sets = draft.sets.mapIndexed { i, old -> if (i == setIndex) set else old })
+        }
+    }
+
+    fun addVisitSet(exerciseIndex: Int) {
+        _visitLogDraft.value = _visitLogDraft.value.updateExercise(exerciseIndex) { draft ->
+            if (draft.sets.size < Limits.SERIES.last) draft.copy(sets = draft.sets + SetDraft()) else draft
+        }
+    }
+
+    /** Copia a sugestão para os campos vazios, sem mexer no que já foi digitado. */
+    fun fillVisitExercise(exerciseIndex: Int, suggestion: LoadSuggestion) {
+        _visitLogDraft.value = _visitLogDraft.value.updateExercise(exerciseIndex) { draft ->
+            draft.copy(
+                sets = draft.sets.mapIndexed { i, set ->
+                    val suggested = suggestion.setAt(i)
+                    SetDraft(
+                        reps = set.reps.ifBlank { suggested.repeticoes?.toString().orEmpty() },
+                        carga = set.carga.ifBlank { suggested.carga?.formatCarga().orEmpty() }
+                    )
+                }
+            )
+        }
+    }
+
+    fun openProgress() {
+        _showProgress.value = true
+    }
+
+    fun closeProgress() {
+        _showProgress.value = false
+    }
+
+    /** [edited] traz os dados da visita; as cargas vêm do rascunho. */
+    fun saveVisit(edited: Visit) {
+        val draft = _visitLogDraft.value
+        val visit = edited.copy(treinoId = draft.treinoId, treinoNome = draft.treinoNome, cargas = draft.toLogs())
         repository.saveVisit(visit)
         dismissVisitEditor()
         // Um filtro ativo pode esconder a visita recém-salva; sem aviso, pareceria que ela se perdeu

@@ -1,8 +1,11 @@
 package com.example
 
 import android.content.Intent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -17,8 +20,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import com.example.data.JsonSerialization
+import com.example.model.ExerciseLog
+import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.ui.BottomTab
 import com.example.ui.FitTreinoViewModel
@@ -167,6 +173,34 @@ class AppFlowTest {
         val text = sharedText()
         assertTrue(text.contains("João"))
         assertFalse(text.contains("Maria") || text.contains("Segredo"))
+    }
+
+    @Test
+    fun logsLoadsAndShowsProgress() {
+        rule.runOnUiThread {
+            viewModel.repository.saveVisit(
+                Visit("antiga", "2020-01-10", 600, cargas = listOf(
+                    ExerciseLog("ex-supino-reto", "Supino Reto com Barra", listOf(SetLog(8, 50.0)))
+                ))
+            )
+        }
+        tap("tab_visitas")
+        tap("fab_add_visit")
+        rule.onNodeWithTag("dropdown_visit_workout").performScrollTo().performClick()
+        rule.onNodeWithText("Treino A: Peito, Ombros e Tríceps").performClick()
+        rule.onNodeWithTag("input_log_carga_0-0").performScrollTo().performTextInput("55")
+        rule.onNodeWithTag("btn_fill_0").performScrollTo().performClick()
+        rule.onNodeWithTag("input_log_reps_0-0").assertTextEquals("8")
+        rule.onNodeWithTag("input_log_carga_0-0").assertTextEquals("55")
+        rule.onNodeWithTag("input_log_carga_0-1").assertTextEquals("50")
+        tap("btn_save_visit")
+
+        tap("btn_open_progress")
+        rule.onNodeWithTag("progress_value").assertTextEquals("55 kg")
+        rule.onNodeWithTag("progress_chart").performScrollTo().performTouchInput { click(Offset(width * 0.2f, height / 2f)) }
+        rule.onNodeWithTag("progress_value").assertTextEquals("50 kg")
+        tap("btn_close_progress")
+        rule.onNodeWithTag("fab_add_visit").assertIsDisplayed()
     }
 
     @Test

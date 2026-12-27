@@ -408,7 +408,10 @@ class FitTreinoRepository(context: Context) {
             saveWorkoutsToPrefs(mergedWorkouts)
 
             val importedVisitIds = backup.visitas.map { it.id }.toSet()
-            setVisits(_visits.value.filter { it.id !in importedVisitIds } + backup.visitas)
+            val importedVisits = backup.visitas.map { visit ->
+                visit.copy(cargas = visit.cargas.map { it.copy(exercicioId = idMapping[it.exercicioId] ?: it.exercicioId) })
+            }
+            setVisits(_visits.value.filter { it.id !in importedVisitIds } + importedVisits)
         }
     }
 

@@ -24,15 +24,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.Visit
+import com.example.model.Workout
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.DateField
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.PrimaryButton
+import com.example.ui.components.SelectField
 import com.example.ui.components.TimeField
 import com.example.util.Limits
 import com.example.util.nowMinutes
+import com.example.util.suggestLoads
 import com.example.util.todayIso
 import java.util.UUID
+
+private const val NO_WORKOUT = "Nenhum"
 
 @Composable
 fun VisitEditorScreen(
@@ -48,6 +53,13 @@ fun VisitEditorScreen(
     var fim by rememberSaveable { mutableStateOf(initial?.fim) }
     var referencia by rememberSaveable { mutableStateOf(initial?.referencia.orEmpty()) }
     var observacao by rememberSaveable { mutableStateOf(initial?.observacao.orEmpty()) }
+
+    val logDraft by viewModel.visitLogDraft.collectAsState()
+    val workouts by viewModel.repository.workouts.collectAsState()
+    val visits by viewModel.repository.visits.collectAsState()
+
+    // Sem treino escolhido, a primeira opção limpa a escolha
+    val workoutOptions = remember(workouts) { listOf<Workout?>(null) + workouts }
 
     val endsBeforeStart = fim?.let { it <= inicio } == true
 
@@ -135,13 +147,48 @@ fun VisitEditorScreen(
                 value = observacao,
                 onValueChange = { observacao = it.take(Limits.OBSERVACAO_CHARS) },
                 label = { Text("Observação") },
-                minLines = 4,
+                minLines = 2,
                 maxLines = 10,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_visit_notes")
             )
+            SelectField(
+                label = "Treino feito",
+                selectedText = logDraft.treinoNome.ifBlank { NO_WORKOUT },
+                options = workoutOptions,
+                optionText = { it?.nome ?: NO_WORKOUT },
+                onSelect = { viewModel.setVisitWorkout(it) },
+                testTag = "dropdown_visit_workout"
+            )
+            Text(
+                text = if (logDraft.exercicios.isEmpty()) {
+                    "Opcional. Escolha um treino para anotar as cargas e acompanhar sua evolução."
+                } else {
+                    "Anote só o que quiser. Séries em branco não são salvas."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            logDraft.exercicios.forEachIndexed { index, draft ->
+                val suggestion = remember(draft.exercicioId, draft.ref, visits, referencia, data) {
+                    suggestLoads(
+                        exerciseId = draft.exercicioId,
+                        ref = draft.ref,
+                        visits = visits,
+                        current = Visit(id = initial?.id.orEmpty(), data = data, inicio = inicio, referencia = referencia)
+                    )
+                }
+                VisitExerciseCard(
+                    index = index,
+                    draft = draft,
+                    suggestion = suggestion,
+                    onSetChange = { setIndex, set -> viewModel.updateVisitSet(index, setIndex, set) },
+                    onFill = { viewModel.fillVisitExercise(index, it) },
+                    onAddSet = { viewModel.addVisitSet(index) }
+                )
+            }
         }
     }
 }
