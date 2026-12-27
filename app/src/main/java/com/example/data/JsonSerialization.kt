@@ -4,10 +4,13 @@ import android.util.Base64
 import com.example.model.Exercise
 import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
+import com.example.model.Visit
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.util.Limits
+import com.example.util.MINUTES_IN_DAY
+import com.example.util.isoToUtcMillis
 import com.example.util.readTextLimited
 import com.example.util.sanitizeCarga
 import org.json.JSONArray
@@ -141,6 +144,31 @@ object JsonSerialization {
         )
     }
 
+    fun visitToJson(visit: Visit): JSONObject {
+        return JSONObject().apply {
+            put("id", visit.id)
+            put("data", visit.data)
+            put("inicio", visit.inicio)
+            put("fim", visit.fim ?: JSONObject.NULL)
+            put("referencia", visit.referencia)
+            put("observacao", visit.observacao)
+        }
+    }
+
+    fun visitFromJson(json: JSONObject): Visit {
+        val data = json.getString("data")
+        val inicio = json.getInt("inicio")
+        require(isoToUtcMillis(data) != null && inicio in 0 until MINUTES_IN_DAY) { "visita com data ou hora inválida" }
+        return Visit(
+            id = json.idOrNew(),
+            data = data,
+            inicio = inicio,
+            fim = if (json.isNull("fim")) null else json.optInt("fim").takeIf { it > inicio && it < MINUTES_IN_DAY },
+            referencia = json.text("referencia", "").take(Limits.REFERENCIA_CHARS),
+            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS)
+        )
+    }
+
     // Workout Share Package
     private fun sharePackageToJsonObject(pkg: WorkoutSharePackage): JSONObject {
         val exercisesArray = JSONArray()
@@ -242,6 +270,7 @@ object JsonSerialization {
             put("dataExportacao", pkg.dataExportacao)
             put("exercicios", exArray)
             put("treinos", trArray)
+            put("visitas", JSONArray(pkg.visitas.map(::visitToJson)))
         }
         return root.toString(2)
     }
@@ -266,13 +295,18 @@ object JsonSerialization {
                 treinos.add(workoutFromJson(trArray.getJSONObject(i), exercisesById))
             }
 
+            // Backups de versões antigas não têm visitas
+            val visitsArray = root.optJSONArray("visitas") ?: JSONArray()
+            val visitas = (0 until visitsArray.length()).map { visitFromJson(visitsArray.getJSONObject(it)) }
+
             Result.success(
                 FullBackupPackage(
                     versao = root.optInt("versao", 1),
                     tipo = root.optString("tipo", "FITTREINO_BACKUP_COMPLETO"),
                     dataExportacao = root.optLong("dataExportacao", System.currentTimeMillis()),
                     exercicios = exercicios.distinctBy { it.id },
-                    treinos = treinos.distinctBy { it.id }
+                    treinos = treinos.distinctBy { it.id },
+                    visitas = visitas.distinctBy { it.id }
                 )
             )
         } catch (e: Exception) {

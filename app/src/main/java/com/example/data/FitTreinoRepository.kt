@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.Exercise
 import com.example.model.FullBackupPackage
+import com.example.model.Visit
 import com.example.model.Workout
 import com.example.model.WorkoutSharePackage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,10 @@ class FitTreinoRepository(context: Context) {
     private val _workouts = MutableStateFlow<List<Workout>>(emptyList())
     val workouts: StateFlow<List<Workout>> = _workouts.asStateFlow()
 
+    /** Da mais recente para a mais antiga. */
+    private val _visits = MutableStateFlow<List<Visit>>(emptyList())
+    val visits: StateFlow<List<Visit>> = _visits.asStateFlow()
+
     init {
         loadData()
     }
@@ -46,6 +51,8 @@ class FitTreinoRepository(context: Context) {
             ?: InitialData.getDefaultExercises().also(::saveExercisesToPrefs)
         _workouts.value = loadList(KEY_WORKOUTS) { JsonSerialization.workoutFromJson(it, savedExercises) }?.distinctBy { it.id }
             ?: InitialData.getDefaultWorkouts().also(::saveWorkoutsToPrefs)
+
+        _visits.value = loadList(KEY_VISITS) { JsonSerialization.visitFromJson(it) }.orEmpty().distinctBy { it.id }.newestFirst()
 
         // Séries, repetições, carga e intervalo saíram do exercício e foram para o treino. Os dois lados
         // são gravados juntos: salvar só o exercício apagaria valores de que o treino antigo ainda depende.
@@ -232,6 +239,24 @@ class FitTreinoRepository(context: Context) {
         saveWorkoutsToPrefs(updated)
     }
 
+    // --- Visitas ---
+
+    /** Inclui a visita ou atualiza a que tem o mesmo ID. */
+    fun saveVisit(visit: Visit) = setVisits(_visits.value.filter { it.id != visit.id } + visit)
+
+    fun deleteVisit(visitId: String) = setVisits(_visits.value.filter { it.id != visitId })
+
+    private fun setVisits(list: List<Visit>) {
+        val sorted = list.newestFirst()
+        _visits.value = sorted
+        prefs.edit()
+            .putString(KEY_VISITS, JSONArray(sorted.map(JsonSerialization::visitToJson)).toString())
+            .apply()
+    }
+
+    private fun List<Visit>.newestFirst() =
+        sortedWith(compareByDescending<Visit> { it.data }.thenByDescending { it.inicio })
+
     // --- Sharing & Package Creation ---
 
     fun createSharePackage(workoutId: String): WorkoutSharePackage? {
@@ -340,7 +365,8 @@ class FitTreinoRepository(context: Context) {
             tipo = "FITTREINO_BACKUP_COMPLETO",
             dataExportacao = System.currentTimeMillis(),
             exercicios = _exercises.value,
-            treinos = _workouts.value
+            treinos = _workouts.value,
+            visitas = _visits.value
         )
     }
 
@@ -350,6 +376,7 @@ class FitTreinoRepository(context: Context) {
             _workouts.value = backup.treinos
             saveExercisesToPrefs(backup.exercicios)
             saveWorkoutsToPrefs(backup.treinos)
+            setVisits(backup.visitas)
         } else {
             // Merge: o mesmo ID é atualizado; mesmo nome com outro ID reaproveita o exercício local
             val byId = _exercises.value.associateByTo(LinkedHashMap()) { it.id }
@@ -379,6 +406,9 @@ class FitTreinoRepository(context: Context) {
             _workouts.value = mergedWorkouts
             saveExercisesToPrefs(mergedExercises)
             saveWorkoutsToPrefs(mergedWorkouts)
+
+            val importedVisitIds = backup.visitas.map { it.id }.toSet()
+            setVisits(_visits.value.filter { it.id !in importedVisitIds } + backup.visitas)
         }
     }
 
@@ -390,6 +420,7 @@ class FitTreinoRepository(context: Context) {
             .first { it.trim().lowercase() !in taken }
     }
 
+    /** As visitas são um registro pessoal e não fazem parte da lista padrão, por isso são mantidas. */
     fun resetToDefaults() {
         val defExercises = InitialData.getDefaultExercises()
         val defWorkouts = InitialData.getDefaultWorkouts()
@@ -402,6 +433,7 @@ class FitTreinoRepository(context: Context) {
     companion object {
         private const val KEY_EXERCISES = "key_exercises_json"
         private const val KEY_WORKOUTS = "key_workouts_json"
+        private const val KEY_VISITS = "key_visits_json"
         private const val SUFFIX_CORRUPTED = "_corrompido"
     }
 }

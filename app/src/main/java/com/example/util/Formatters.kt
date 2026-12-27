@@ -1,5 +1,6 @@
 package com.example.util
 
+import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -8,6 +9,9 @@ object Limits {
     val SERIES = 1..50
     val DESCANSO_SEGUNDOS = 0..3600
     const val CARGA_MAX = 5000.0
+    const val REFERENCIA_CHARS = 60
+    const val OBSERVACAO_CHARS = 1000
+    const val MENSAGEM_CHARS = 60_000 // o WhatsApp corta por volta de 65 mil
 }
 
 /** 50.0 -> "50", 12.5 -> "12,5" */
@@ -31,3 +35,9 @@ fun cargaLabel(carga: Double?): String =
 
 fun plural(count: Int, singular: String, plural: String): String =
     "$count ${if (count == 1) singular else plural}"
+
+private val ACCENTS = Regex("\\p{Mn}+")
+
+/** Para comparar sem diferenciar maiúsculas e acentos: "João " -> "joao" */
+fun String.normalizedForSearch(): String =
+    Normalizer.normalize(trim(), Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()

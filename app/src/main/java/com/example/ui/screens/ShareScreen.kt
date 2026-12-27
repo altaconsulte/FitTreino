@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +69,8 @@ import com.example.ui.components.PrimaryButton
 import com.example.ui.components.RadioRow
 import com.example.ui.components.SecondaryButton
 import com.example.util.plural
+import com.example.util.shareText
+import com.example.util.workoutInstructions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,6 +92,8 @@ fun ShareScreen(
     val resolutions by viewModel.conflictResolutions.collectAsState()
     val showImportPreview by viewModel.showImportPreview.collectAsState()
     val showConflictDialog by viewModel.showConflictResolutionDialog.collectAsState()
+
+    var sendStep by rememberSaveable { mutableIntStateOf(0) } // 0: fechado; 1: instruções; 2: código
 
     val saveFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -136,12 +139,7 @@ fun ShareScreen(
                     )
                     viewModel.postFeedback("Código copiado.")
                 },
-                onShareIntent = { pkg ->
-                    val sendIntent = Intent(Intent.ACTION_SEND)
-                        .setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, shareMessage(pkg))
-                    context.startActivity(Intent.createChooser(sendIntent, "Compartilhar treino"))
-                },
+                onShareIntent = { sendStep = 1 },
                 onSaveFile = { pkg -> saveFileLauncher.launch(fileNameFor(pkg.treino)) }
             )
         } else {
@@ -155,6 +153,22 @@ fun ShareScreen(
             workoutName = activeShareWorkout?.nome.orEmpty(),
             bitmap = bitmap,
             onDismiss = { viewModel.dismissQrCodeDialog() }
+        )
+    }
+
+    val packageToSend = sharePackage
+    if (sendStep > 0 && packageToSend != null) {
+        TwoMessagesDialog(
+            step = sendStep,
+            onSendInstructions = {
+                context.shareText(workoutInstructions(packageToSend), "Enviar instruções")
+                sendStep = 2
+            },
+            onSendCode = {
+                context.shareText(JsonSerialization.sharePackageToBase64(packageToSend), "Enviar código")
+                sendStep = 0
+            },
+            onDismiss = { sendStep = 0 }
         )
     }
 
@@ -177,16 +191,6 @@ fun ShareScreen(
             )
         }
     }
-}
-
-private fun shareMessage(pkg: WorkoutSharePackage): String = buildString {
-    appendLine("Treino FitTreino: ${pkg.treino.nome}")
-    if (pkg.treino.descricao.isNotBlank()) appendLine(pkg.treino.descricao)
-    appendLine(plural(pkg.exercicios.size, "exercício", "exercícios"))
-    appendLine()
-    appendLine("Copie esta mensagem e cole em Compartilhar > Receber no app FitTreino:")
-    appendLine()
-    append(JsonSerialization.sharePackageToBase64(pkg))
 }
 
 private fun fileNameFor(workout: Workout): String {
@@ -361,6 +365,47 @@ fun ReceiveWorkoutTab(
                 .testTag("btn_analyze_import")
         )
     }
+}
+
+/** O Android não envia dois textos de uma vez, então cada mensagem é um passo. */
+@Composable
+private fun TwoMessagesDialog(
+    step: Int,
+    onSendInstructions: () -> Unit,
+    onSendCode: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enviar em duas mensagens", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    if (step == 1) {
+                        "Primeiro vão as instruções. Depois, volte aqui e envie o código para a mesma pessoa."
+                    } else {
+                        "Agora envie o código para a mesma pessoa. Ele vai sozinho, fácil de copiar e colar."
+                    }
+                )
+                val instructions = Modifier
+                    .fillMaxWidth()
+                    .testTag("btn_send_instructions")
+                val code = Modifier
+                    .fillMaxWidth()
+                    .testTag("btn_send_code")
+                if (step == 1) {
+                    PrimaryButton("1. Enviar instruções", onSendInstructions, instructions)
+                    SecondaryButton("2. Enviar código", onSendCode, code)
+                } else {
+                    SecondaryButton("1. Enviar instruções", onSendInstructions, instructions)
+                    PrimaryButton("2. Enviar código", onSendCode, code)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Fechar") }
+        }
+    )
 }
 
 @Composable
