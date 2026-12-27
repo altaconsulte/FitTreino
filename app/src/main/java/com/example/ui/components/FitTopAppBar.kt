@@ -27,7 +27,7 @@ fun FitTopAppBar(
             Text(
                 text = currentTitle,
                 style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(start = 4.dp)
+                modifier = Modifier
             )
         },
         actions = {
@@ -45,6 +45,7 @@ fun FitTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background
         ),
+        expandedHeight = 52.dp,
         modifier = modifier
     )
 }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -44,6 +43,7 @@ import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
 import com.example.ui.components.SecondaryButton
+import com.example.ui.icons.AppIcons
 import com.example.util.plural
 
 fun Exercise.shortSummary(): String = 
@@ -78,12 +78,12 @@ fun ExercisesScreen(
                 onValueChange = { viewModel.setSearchQuery(it) },
                 placeholder = "Buscar exercício",
                 modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag("input_search_exercise")
             )
 
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "all") {
@@ -107,7 +107,7 @@ fun ExercisesScreen(
             if (exercises.isEmpty()) {
                 val isFiltering = searchQuery.isNotBlank() || selectedFilter != null
                 EmptyState(
-                    icon = Icons.Outlined.FitnessCenter,
+                    icon = AppIcons.FitnessCenter,
                     title = if (isFiltering) "Nada encontrado" else "Biblioteca vazia",
                     message = if (isFiltering) {
                         "Tente outro nome ou grupo muscular."
@@ -118,7 +118,7 @@ fun ExercisesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(exercises, key = { it.id }) { exercise ->
@@ -256,10 +256,10 @@ fun ExerciseCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
+            modifier = Modifier.padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text(text = exercise.nome, style = MaterialTheme.typography.titleMedium)

@@ -38,5 +38,6 @@ data class FullBackupPackage(
     val tipo: String = "FITTREINO_BACKUP_COMPLETO",
     val dataExportacao: Long = System.currentTimeMillis(),
     val exercicios: List<Exercise>,
-    val treinos: List<Workout>
+    val treinos: List<Workout>,
+    val visitas: List<Visit> = emptyList()
 )

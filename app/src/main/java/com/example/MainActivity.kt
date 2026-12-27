@@ -32,6 +32,8 @@ import com.example.ui.screens.ExerciseEditorScreen
 import com.example.ui.screens.ExercisesScreen
 import com.example.ui.screens.ReplaceExerciseScreen
 import com.example.ui.screens.ShareScreen
+import com.example.ui.screens.VisitEditorScreen
+import com.example.ui.screens.VisitsScreen
 import com.example.ui.screens.WorkoutEditorScreen
 import com.example.ui.screens.WorkoutViewScreen
 import com.example.ui.screens.WorkoutsScreen
@@ -72,6 +74,8 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val showWorkoutEditor by viewModel.showWorkoutEditor.collectAsState()
     val showExerciseEditor by viewModel.showExerciseEditor.collectAsState()
 
+    val showVisitEditor by viewModel.showVisitEditor.collectAsState()
+    val visits by viewModel.repository.visits.collectAsState()
     val showReplacePicker by viewModel.showReplaceExercisePicker.collectAsState()
     val pendingDelete by viewModel.exercisePendingDelete.collectAsState()
     val exercises by viewModel.repository.exercises.collectAsState()
@@ -106,6 +110,11 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             snackbarHostState = snackbarHostState
         )
 
+        showVisitEditor -> VisitEditorScreen(
+            viewModel = viewModel,
+            snackbarHostState = snackbarHostState
+        )
+
         exerciseToReplace != null -> ReplaceExerciseScreen(
             exercise = exerciseToReplace,
             candidates = exercises.filter { it.id != exerciseToReplace.id },
@@ -135,6 +144,9 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
                     BottomTab.TREINOS -> if (workouts.isNotEmpty()) {
                         FitFab("Criar treino", "fab_add_workout") { viewModel.openCreateWorkout() }
                     }
+                    BottomTab.VISITAS -> if (visits.isNotEmpty()) {
+                        FitFab("Registrar visita", "fab_add_visit") { viewModel.openCreateVisit() }
+                    }
                     BottomTab.COMPARTILHAR -> Unit
                 }
             },
@@ -151,6 +163,7 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
                     when (currentTab) {
                         BottomTab.EXERCICIOS -> ExercisesScreen(viewModel = viewModel)
                         BottomTab.TREINOS -> WorkoutsScreen(viewModel = viewModel)
+                        BottomTab.VISITAS -> VisitsScreen(viewModel = viewModel)
                         BottomTab.COMPARTILHAR -> ShareScreen(viewModel = viewModel)
                     }
                 }

@@ -13,13 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +38,7 @@ import com.example.ui.components.EmptyState
 import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
+import com.example.ui.icons.AppIcons
 import com.example.util.plural
 
 private const val PREVIEW_COUNT = 3
@@ -58,7 +56,7 @@ fun WorkoutsScreen(
     Box(modifier = modifier.fillMaxSize()) {
         if (workouts.isEmpty()) {
             EmptyState(
-                icon = Icons.AutoMirrored.Outlined.ListAlt,
+                icon = AppIcons.ListAlt,
                 title = "Nenhum treino ainda",
                 message = "Monte uma rotina com exercícios da sua biblioteca.",
                 action = {
@@ -73,8 +71,8 @@ fun WorkoutsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(workouts, key = { it.id }) { workout ->
                     WorkoutCard(
@@ -138,7 +136,7 @@ fun WorkoutCard(
             .fillMaxWidth()
             .testTag("workout_card_${workout.id}")
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = workout.nome, style = MaterialTheme.typography.titleLarge)
@@ -151,7 +149,7 @@ fun WorkoutCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
@@ -162,7 +160,7 @@ fun WorkoutCard(
                     contentDescription = "Opções de ${workout.nome}",
                     actions = listOf(
                         MenuAction("Editar", Icons.Outlined.Edit, "btn_edit_workout_${workout.id}", onClick = onEdit),
-                        MenuAction("Duplicar", Icons.Outlined.ContentCopy, "btn_duplicate_workout_${workout.id}", onClick = onDuplicate),
+                        MenuAction("Duplicar", AppIcons.ContentCopy, "btn_duplicate_workout_${workout.id}", onClick = onDuplicate),
                         MenuAction("Compartilhar", Icons.Outlined.Share, "btn_share_workout_${workout.id}", onClick = onShare),
                         MenuAction("Excluir", Icons.Outlined.Delete, "btn_delete_workout_${workout.id}", destructive = true, onClick = onDelete)
                     ),
@@ -172,11 +170,11 @@ fun WorkoutCard(
 
             if (items.isNotEmpty()) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 16.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(top = 8.dp)
                 ) {
                     items.take(PREVIEW_COUNT).forEach { (ref, exercise) ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = exercise?.nome ?: "Exercício indisponível",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -203,12 +201,12 @@ fun WorkoutCard(
 
             PrimaryButton(
                 text = "Ver treino",
-                icon = Icons.Outlined.Visibility,
+                icon = AppIcons.Visibility,
                 enabled = items.isNotEmpty(),
                 onClick = onView,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 20.dp)
+                    .padding(top = 10.dp)
                     .testTag("btn_view_workout_${workout.id}")
             )
         }

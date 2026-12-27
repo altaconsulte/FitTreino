@@ -12,6 +12,8 @@ import com.example.data.JsonSerialization
 import com.example.model.Exercise
 import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
+import com.example.model.Visit
+import com.example.model.VisitFilter
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
@@ -20,6 +22,8 @@ import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
 import com.example.util.formatCarga
 import com.example.util.parseCarga
+import com.example.util.visitsMessage
+import com.example.util.workoutInstructions
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.ReaderException
@@ -230,6 +234,83 @@ class StabilityTest {
         repository.replaceExerciseInWorkouts("ex-supino-reto", "ex-rosca-direta")
         val ref = repository.workouts.value.first().exercicios.first()
         assertEquals(WorkoutExerciseRef("ex-rosca-direta", series = 4, repeticoes = "8-10", carga = null, descansoSegundos = 90), ref)
+    }
+
+    // --- Visitas e mensagens ---
+
+    private val visits = listOf(
+        Visit("1", "2026-12-01", 18 * 60, 19 * 60 + 15, "João Silva", "Aumentou a carga"),
+        Visit("2", "2026-12-15", 7 * 60, null, "Maria", ""),
+        Visit("3", "2027-01-02", 18 * 60, 19 * 60, "joao", "")
+    )
+
+    @Test
+    fun visitsAreKeptNewestFirstAndSurviveRestart() {
+        visits.forEach(repository::saveVisit)
+        repository.saveVisit(visits[1].copy(fim = 8 * 60))
+        val reopened = FitTreinoRepository(app).visits.value
+        assertEquals(listOf("3", "2", "1"), reopened.map { it.id })
+        assertEquals(8 * 60, reopened[1].fim)
+        repository.deleteVisit("3")
+        repository.resetToDefaults()
+        assertEquals(listOf("2", "1"), FitTreinoRepository(app).visits.value.map { it.id })
+    }
+
+    @Test
+    fun visitFilterCombinesDatesAndReference() {
+        fun ids(filter: VisitFilter) = visits.filter(filter::matches).map { it.id }
+        assertEquals(listOf("1", "3"), ids(VisitFilter(referencia = " JOAO ")))
+        assertEquals(listOf("1", "2"), ids(VisitFilter(de = "2026-12-01", ate = "2026-12-15")))
+        assertEquals(listOf("3"), ids(VisitFilter(referencia = "joão", de = "2026-12-02")))
+        assertEquals(listOf("1", "2", "3"), ids(VisitFilter()))
+    }
+
+    @Test
+    fun visitsMessageIsReadableAndCanOmitNotes() {
+        val filter = VisitFilter(referencia = "João", de = "2026-12-01", ate = "2026-12-31")
+        val expected = """
+            Visitas à academia
+            Período: 01/12/2026 a 31/12/2026
+            Referência: João
+            1 visita · 1h15
+
+            ter, 01/12/2026 · 18:00 às 19:15
+            João Silva
+            Obs.: Aumentou a carga
+        """.trimIndent()
+        assertEquals(expected, visitsMessage(visits.take(1), filter, includeNotes = true))
+        assertFalse(visitsMessage(visits, VisitFilter(), includeNotes = false).contains("Aumentou"))
+    }
+
+    @Test
+    fun backupCarriesVisitsAndOldBackupsKeepThem() {
+        visits.forEach(repository::saveVisit)
+        val json = JsonSerialization.fullBackupToJson(repository.exportFullBackup())
+        val backup = JsonSerialization.parseFullBackup(json).getOrThrow()
+        assertEquals(visits.toSet(), backup.visitas.toSet())
+
+        repository.deleteVisit("1")
+        repository.importFullBackup(backup, replaceAll = false)
+        assertEquals(3, repository.visits.value.size)
+
+        val old = JsonSerialization.parseFullBackup("""{"exercicios":[],"treinos":[]}""").getOrThrow()
+        repository.importFullBackup(old, replaceAll = false)
+        assertEquals(3, repository.visits.value.size)
+    }
+
+    @Test
+    fun unreadableVisitDoesNotDiscardTheOthers() {
+        prefs.edit().putString("key_visits_json", """[{"id":"x","data":"2026-02-30","inicio":10},
+            {"id":"y","data":"2026-02-20","inicio":600,"fim":500}]""").commit()
+        assertEquals(listOf(Visit("y", "2026-02-20", 600)), FitTreinoRepository(app).visits.value)
+    }
+
+    @Test
+    fun workoutInstructionsDoNotContainTheCode() {
+        val pkg = repository.createSharePackage("treino-a-peito-triceps")!!
+        val text = workoutInstructions(pkg)
+        assertTrue(text.contains("copie a próxima mensagem"))
+        assertTrue(JsonSerialization.parseSharePackage(text).isFailure)
     }
 
     // --- ViewModel ---

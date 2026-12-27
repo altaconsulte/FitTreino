@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
@@ -17,12 +18,19 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
+import com.example.data.JsonSerialization
+import com.example.model.Visit
+import com.example.ui.BottomTab
 import com.example.ui.FitTreinoViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Percorre os fluxos principais na interface real. */
@@ -40,7 +48,10 @@ class AppFlowTest {
     // O AndroidX guarda o primeiro Application do processo, então os dados vazariam de um teste para outro
     @Before
     fun startFromDefaults() {
-        rule.runOnUiThread { viewModel.repository.resetToDefaults() }
+        rule.runOnUiThread {
+            viewModel.repository.resetToDefaults()
+            viewModel.repository.visits.value.forEach { viewModel.repository.deleteVisit(it.id) }
+        }
     }
 
     @Test
@@ -81,7 +92,7 @@ class AppFlowTest {
         rule.onNodeWithTag("input_ref_carga_0").performScrollTo().performTextInput("12,5")
         rule.onNodeWithTag("input_ref_series_0").performTextReplacement("4")
         tap("btn_save_workout")
-                rule.onNode(hasScrollAction()).performScrollToNode(hasText("Treino C"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Treino C"))
         rule.onNodeWithText("Treino C").assertIsDisplayed()
         tap("btn_view_workout_" + viewModel.repository.workouts.value.first { it.nome == "Treino C" }.id)
         rule.onNodeWithText("1. Afundo").assertIsDisplayed()
@@ -110,6 +121,52 @@ class AppFlowTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("btn_open_qr_dialog").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("btn_open_qr_dialog").performScrollTo().performClick()
         rule.onNodeWithText("Fechar").assertIsDisplayed()
+    }
+
+    /** Texto entregue ao seletor de apps do Android. */
+    private fun sharedText(): String {
+        val chooser = shadowOf(rule.activity.application).nextStartedActivity
+        return chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+    }
+
+    @Test
+    fun sendsTheWorkoutInTwoMessages() {
+        rule.runOnUiThread {
+            viewModel.prepareShareWorkout(viewModel.repository.workouts.value.first())
+            viewModel.setTab(BottomTab.COMPARTILHAR)
+        }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("btn_share_intent").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("btn_share_intent").performScrollTo().performClick()
+
+        tap("btn_send_instructions")
+        assertTrue(sharedText().contains("Treino A"))
+        tap("btn_send_code")
+        val code = sharedText()
+        assertFalse(code.contains(Regex("\\s")))
+        assertEquals("Treino A: Peito, Ombros e Tríceps", JsonSerialization.parseSharePackage(code).getOrThrow().treino.nome)
+        rule.onNodeWithTag("btn_send_code").assertDoesNotExist()
+    }
+
+    @Test
+    fun registersFiltersAndSharesVisits() {
+        tap("tab_visitas")
+        tap("btn_empty_add_visit")
+        rule.onNodeWithTag("input_visit_reference").performTextInput("João")
+        rule.onNodeWithTag("input_visit_notes").performTextInput("Segredo")
+        tap("btn_save_visit")
+        rule.onNodeWithText("1 visita").assertIsDisplayed()
+
+        rule.runOnUiThread { viewModel.repository.saveVisit(Visit(data = "2020-01-10", inicio = 600, fim = 660, referencia = "Maria")) }
+        rule.onNodeWithText("2 visitas · 1h").assertIsDisplayed()
+        rule.onNodeWithTag("input_filter_reference").performTextInput("joao")
+        rule.onNodeWithText("1 visita").assertIsDisplayed()
+
+        tap("btn_share_visits")
+        tap("check_include_notes")
+        tap("btn_confirm_share_visits")
+        val text = sharedText()
+        assertTrue(text.contains("João"))
+        assertFalse(text.contains("Maria") || text.contains("Segredo"))
     }
 
     @Test

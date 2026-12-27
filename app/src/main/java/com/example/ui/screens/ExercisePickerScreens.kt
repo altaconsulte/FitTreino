@@ -69,7 +69,7 @@ fun ExercisePickerScreen(
                 .toggleable(value = isChecked, role = Role.Checkbox) { checked ->
                     selected = if (checked) selected + exercise.id else selected - exercise.id
                 }
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Checkbox(checked = isChecked, onCheckedChange = null)
             Spacer(modifier = Modifier.width(16.dp))
@@ -101,7 +101,7 @@ fun ReplaceExerciseScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onSelect(candidate) }
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             ExerciseSummary(candidate)
         }
@@ -136,7 +136,7 @@ private fun ExerciseSearchList(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
             SearchField(
@@ -144,7 +144,7 @@ private fun ExerciseSearchList(
                 onValueChange = { search = it },
                 placeholder = "Buscar exercício",
                 modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("input_search_picker")
             )
             LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -154,7 +154,7 @@ private fun ExerciseSearchList(
                             text = "Nenhum exercício encontrado.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                     }
                 }

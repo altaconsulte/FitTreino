@@ -11,6 +11,8 @@ import com.example.data.FitTreinoRepository
 import com.example.data.JsonSerialization
 import com.example.model.Exercise
 import com.example.model.MuscleGroup
+import com.example.model.Visit
+import com.example.model.VisitFilter
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
@@ -36,6 +38,7 @@ import java.util.UUID
 enum class BottomTab(val title: String) {
     EXERCICIOS("Exercícios"),
     TREINOS("Treinos"),
+    VISITAS("Visitas"),
     COMPARTILHAR("Compartilhar")
 }
 
@@ -124,6 +127,16 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     // Visualização do treino, somente leitura
     private val _viewingWorkout = MutableStateFlow<Workout?>(null)
     val viewingWorkout: StateFlow<Workout?> = _viewingWorkout.asStateFlow()
+
+    // Visitas
+    private val _visitFilter = MutableStateFlow(VisitFilter())
+    val visitFilter: StateFlow<VisitFilter> = _visitFilter.asStateFlow()
+
+    private val _showVisitEditor = MutableStateFlow(false)
+    val showVisitEditor: StateFlow<Boolean> = _showVisitEditor.asStateFlow()
+
+    private val _visitEditing = MutableStateFlow<Visit?>(null)
+    val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
 
     // Sharing & Import
     private val shareWorkoutId = MutableStateFlow<String?>(null)
@@ -418,6 +431,42 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun closeWorkoutView() {
         _viewingWorkout.value = null
+    }
+
+    // --- Visitas ---
+
+    fun setVisitFilter(filter: VisitFilter) {
+        val de = filter.de
+        val ate = filter.ate
+        // Datas trocadas: o período continua valendo, na ordem certa
+        _visitFilter.value = if (de != null && ate != null && de > ate) filter.copy(de = ate, ate = de) else filter
+    }
+
+    fun openCreateVisit() {
+        _visitEditing.value = null
+        _showVisitEditor.value = true
+    }
+
+    fun openEditVisit(visit: Visit) {
+        _visitEditing.value = visit
+        _showVisitEditor.value = true
+    }
+
+    fun dismissVisitEditor() {
+        _showVisitEditor.value = false
+        _visitEditing.value = null
+    }
+
+    fun saveVisit(visit: Visit) {
+        repository.saveVisit(visit)
+        dismissVisitEditor()
+        // Um filtro ativo pode esconder a visita recém-salva; sem aviso, pareceria que ela se perdeu
+        postFeedback(if (_visitFilter.value.matches(visit)) "Visita salva." else "Visita salva, mas fora do filtro atual.")
+    }
+
+    fun deleteVisit(visit: Visit) {
+        repository.deleteVisit(visit.id)
+        postFeedback("Visita excluída.")
     }
 
     // --- Sharing & Package Creation ---
