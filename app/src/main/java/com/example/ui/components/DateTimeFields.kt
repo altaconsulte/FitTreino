@@ -73,7 +73,14 @@ fun DateField(
                 TextButton(onClick = { open = false }) { Text("Cancelar") }
             }
         ) {
-            DatePicker(state = state, modifier = Modifier.verticalScroll(rememberScrollState()))
+            // Sem o cabeçalho: em português a data não cabe nele e aparece cortada
+            DatePicker(
+                state = state,
+                title = null,
+                headline = null,
+                showModeToggle = false,
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
         }
     }
 }
@@ -148,14 +155,14 @@ private fun PickerField(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .heightIn(min = 60.dp)
-                .padding(start = 16.dp, end = 4.dp)
+                .heightIn(min = 52.dp)
+                .padding(start = 14.dp, end = 2.dp)
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 6.dp)
             ) {
                 Text(
                     text = label,

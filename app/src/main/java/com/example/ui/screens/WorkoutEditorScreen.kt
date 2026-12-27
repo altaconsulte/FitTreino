@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +41,7 @@ import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.CompactField
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.PrimaryButton
+import com.example.ui.icons.AppIcons
 import com.example.util.Limits
 import com.example.util.formatCarga
 import com.example.util.parseCarga
@@ -91,8 +90,8 @@ fun WorkoutEditorScreen(
     ) { contentModifier ->
         LazyColumn(
             modifier = contentModifier,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item(key = "nome") {
                 OutlinedTextField(
@@ -123,7 +122,6 @@ fun WorkoutEditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp)
                 ) {
                     Text(
                         text = "Exercícios",
@@ -188,20 +186,19 @@ fun WorkoutRefEditorItem(
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = exercise?.nome ?: "Exercício indisponível",
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f)
                 )
-                ItemAction(Icons.Default.ArrowUpward, "Mover para cima", enabled = index > 0, onClick = onMoveUp)
-                ItemAction(Icons.Default.ArrowDownward, "Mover para baixo", enabled = index < totalCount - 1, onClick = onMoveDown)
+                ItemAction(AppIcons.ArrowUpward, "Mover para cima", enabled = index > 0, onClick = onMoveUp)
+                ItemAction(AppIcons.ArrowDownward, "Mover para baixo", enabled = index < totalCount - 1, onClick = onMoveDown)
                 ItemAction(Icons.Default.Close, "Remover do treino", onClick = onRemove)
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 4.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CompactField(
                     label = "Séries",
@@ -265,7 +262,7 @@ private fun ItemAction(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
         Icon(
             imageVector = icon,
             contentDescription = description,

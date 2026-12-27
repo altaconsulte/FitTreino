@@ -81,10 +81,10 @@ fun VisitEditorScreen(
         }
     ) { contentModifier ->
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = contentModifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             DateField(
                 label = "Data",
@@ -94,7 +94,7 @@ fun VisitEditorScreen(
                 testTag = "input_visit_date",
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TimeField(
                     label = "Início",
                     value = inicio,

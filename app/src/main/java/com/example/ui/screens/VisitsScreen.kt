@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -52,6 +51,7 @@ import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
+import com.example.ui.icons.AppIcons
 import com.example.util.Limits
 import com.example.util.formatDateWithWeekday
 import com.example.util.formatDuration
@@ -75,7 +75,7 @@ fun VisitsScreen(
 
     if (visits.isEmpty()) {
         EmptyState(
-            icon = Icons.Outlined.EventAvailable,
+            icon = AppIcons.EventAvailable,
             title = "Nenhuma visita registrada",
             message = "Anote suas idas à academia, ou as dos seus alunos, com data, horário e observações.",
             modifier = modifier,
@@ -92,8 +92,8 @@ fun VisitsScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("visits_list")
@@ -185,7 +185,7 @@ private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
             DateField(
                 label = "De",
                 value = filter.de,
-                placeholder = "Início",
+                placeholder = "Qualquer",
                 onPick = { onChange(filter.copy(de = it)) },
                 onClear = { onChange(filter.copy(de = null)) },
                 testTag = "input_filter_from",
@@ -194,7 +194,7 @@ private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
             DateField(
                 label = "Até",
                 value = filter.ate,
-                placeholder = "Hoje",
+                placeholder = "Qualquer",
                 onPick = { onChange(filter.copy(ate = it)) },
                 onClear = { onChange(filter.copy(ate = null)) },
                 testTag = "input_filter_to",
@@ -215,9 +215,9 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
             .fillMaxWidth()
             .testTag("visit_card_${visit.id}")
     ) {
-        Row(modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
+        Row(modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 2.dp)) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
                 modifier = Modifier
                     .weight(1f)
                     .padding(vertical = 4.dp)
@@ -238,7 +238,7 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp)
+                        modifier = Modifier.padding(top = 3.dp)
                     )
                 }
             }

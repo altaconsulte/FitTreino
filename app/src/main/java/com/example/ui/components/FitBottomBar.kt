@@ -1,19 +1,16 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ListAlt
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.filled.EventAvailable
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
@@ -24,13 +21,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.BottomTab
+import com.example.ui.icons.AppIcons
 
 private fun BottomTab.icon(selected: Boolean): ImageVector = when (this) {
-    BottomTab.EXERCICIOS -> if (selected) Icons.Filled.FitnessCenter else Icons.Outlined.FitnessCenter
-    BottomTab.TREINOS -> if (selected) Icons.AutoMirrored.Filled.ListAlt else Icons.AutoMirrored.Outlined.ListAlt
-    BottomTab.VISITAS -> if (selected) Icons.Filled.EventAvailable else Icons.Outlined.EventAvailable
+    BottomTab.EXERCICIOS -> if (selected) AppIcons.FitnessCenterFilled else AppIcons.FitnessCenter
+    BottomTab.TREINOS -> if (selected) AppIcons.ListAltFilled else AppIcons.ListAlt
+    BottomTab.VISITAS -> if (selected) AppIcons.EventAvailableFilled else AppIcons.EventAvailable
     BottomTab.COMPARTILHAR -> if (selected) Icons.Filled.Share else Icons.Outlined.Share
 }
+
+private val BarHeight = 64.dp // o padrão do Material é 80
 
 @Composable
 fun FitBottomBar(
@@ -38,11 +38,13 @@ fun FitBottomBar(
     onTabSelected: (BottomTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val systemBar = NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding()
     Column(modifier = modifier) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.background,
-            tonalElevation = 0.dp
+            tonalElevation = 0.dp,
+            modifier = Modifier.height(BarHeight + systemBar)
         ) {
             BottomTab.entries.forEach { tab ->
                 val selected = tab == currentTab
@@ -50,7 +52,7 @@ fun FitBottomBar(
                     selected = selected,
                     onClick = { onTabSelected(tab) },
                     icon = { Icon(imageVector = tab.icon(selected), contentDescription = null) },
-                    label = { Text(tab.title) },
+                    label = { Text(tab.title, maxLines = 1, softWrap = false) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,

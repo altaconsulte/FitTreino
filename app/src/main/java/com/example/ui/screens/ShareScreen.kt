@@ -23,12 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +63,7 @@ import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.RadioRow
 import com.example.ui.components.SecondaryButton
+import com.example.ui.icons.AppIcons
 import com.example.util.plural
 import com.example.util.shareText
 import com.example.util.workoutInstructions
@@ -105,7 +101,7 @@ fun ShareScreen(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
             listOf("Enviar" to "subtab_export", "Receber" to "subtab_import").forEachIndexed { index, (label, tag) ->
                 SegmentedButton(
@@ -214,11 +210,11 @@ fun ShareWorkoutTab(
     var expanded by remember { mutableStateOf(false) }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
             OutlinedTextField(
@@ -265,16 +261,16 @@ fun ShareWorkoutTab(
             )
             SecondaryButton(
                 text = "Mostrar QR Code",
-                icon = Icons.Outlined.QrCode2,
+                icon = AppIcons.QrCode2,
                 onClick = onShowQr,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("btn_open_qr_dialog")
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(
                     text = "Copiar código",
-                    icon = Icons.Outlined.ContentCopy,
+                    icon = AppIcons.ContentCopy,
                     onClick = { onCopyCode(sharePackage) },
                     modifier = Modifier
                         .weight(1f)
@@ -282,7 +278,7 @@ fun ShareWorkoutTab(
                 )
                 SecondaryButton(
                     text = "Salvar arquivo",
-                    icon = Icons.Outlined.Download,
+                    icon = AppIcons.Download,
                     onClick = { onSaveFile(sharePackage) },
                     modifier = Modifier
                         .weight(1f)
@@ -306,11 +302,11 @@ fun ReceiveWorkoutTab(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Text(
             text = "Cole a mensagem ou o código que você recebeu. Se for um QR Code, leia com a câmera do celular e cole o texto aqui.",
@@ -328,10 +324,10 @@ fun ReceiveWorkoutTab(
                 .fillMaxWidth()
                 .testTag("input_import_code")
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(
                 text = "Colar",
-                icon = Icons.Default.ContentPaste,
+                icon = AppIcons.ContentPaste,
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val text = clipboard.primaryClip
@@ -349,7 +345,7 @@ fun ReceiveWorkoutTab(
             )
             SecondaryButton(
                 text = "Abrir arquivo",
-                icon = Icons.Outlined.UploadFile,
+                icon = AppIcons.UploadFile,
                 onClick = { filePickerLauncher.launch("*/*") },
                 modifier = Modifier
                     .weight(1f)
@@ -379,7 +375,7 @@ private fun TwoMessagesDialog(
         onDismissRequest = onDismiss,
         title = { Text("Enviar em duas mensagens", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (step == 1) {
                         "Primeiro vão as instruções. Depois, volte aqui e envie o código para a mesma pessoa."

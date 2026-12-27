@@ -73,14 +73,15 @@ fun WorkoutViewScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
-                )
+                ),
+                expandedHeight = 52.dp
             )
         },
         modifier = Modifier.fillMaxSize()
     ) { innerPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -110,7 +111,7 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "$number. ${exercise?.nome ?: "Exercício indisponível"}",
                 style = MaterialTheme.typography.titleLarge
@@ -124,7 +125,7 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 16.dp)
+                modifier = Modifier.padding(top = 8.dp)
             ) {
                 Metric("Séries", "${ref.series}", Modifier.weight(0.8f))
                 Metric("Repetições", ref.repeticoes, Modifier.weight(1.1f))
@@ -136,7 +137,7 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp)
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
         }

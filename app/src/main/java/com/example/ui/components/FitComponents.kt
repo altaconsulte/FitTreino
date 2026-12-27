@@ -78,7 +78,7 @@ fun PrimaryButton(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
-        modifier = modifier.heightIn(min = 52.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         ButtonContent(text, icon)
     }
@@ -100,7 +100,7 @@ fun SecondaryButton(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             contentColor = MaterialTheme.colorScheme.onSurface
         ),
-        modifier = modifier.heightIn(min = 52.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         ButtonContent(text, icon)
     }
@@ -229,7 +229,7 @@ fun CompactField(
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center
     )
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
@@ -253,7 +253,7 @@ fun CompactField(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(40.dp)
                         .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(horizontal = 8.dp)
@@ -397,7 +397,8 @@ fun EditorScaffold(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
-                )
+                ),
+                expandedHeight = 52.dp
             )
         },
         bottomBar = { BottomActionBar(content = bottomBar) },
