@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,7 +58,17 @@ fun WorkoutsScreen(
     val active by viewModel.repository.activeWorkout.collectAsState()
     var pendingStart by remember { mutableStateOf<Workout?>(null) }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
+        // Fora da lista, para continuar visível ao rolar e mesmo sem nenhum treino
+        SecondaryButton(
+            text = "Histórico e evolução",
+            icon = AppIcons.ShowChart,
+            onClick = { viewModel.openProgress() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+                .testTag("btn_open_progress")
+        )
         if (workouts.isEmpty()) {
             EmptyState(
                 icon = AppIcons.ListAlt,
@@ -80,16 +89,6 @@ fun WorkoutsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item(key = "evolucao") {
-                    SecondaryButton(
-                        text = "Evolução das cargas",
-                        icon = AppIcons.ShowChart,
-                        onClick = { viewModel.openProgress() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btn_open_progress")
-                    )
-                }
                 items(workouts, key = { it.id }) { workout ->
                     WorkoutCard(
                         workout = workout,

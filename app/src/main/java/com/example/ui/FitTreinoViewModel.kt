@@ -468,7 +468,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     fun finishActiveWorkout() {
         if (repository.finishActiveWorkout() == null) return
         _showActiveWorkout.value = false
-        postFeedback("Treino concluído. Veja em Evolução.")
+        // Mostra logo onde o treino ficou guardado
+        openProgress()
+        postFeedback("Treino concluído e salvo no histórico.")
     }
 
     fun openProgress() {
