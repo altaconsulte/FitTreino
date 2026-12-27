@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -54,6 +58,7 @@ import com.example.util.ProgressPoint
 import com.example.util.formatCarga
 import com.example.util.formatDate
 import com.example.util.formatDateWithWeekday
+import com.example.util.formatTime
 import com.example.util.isoToUtcMillis
 import com.example.util.label
 import com.example.util.progressOf
@@ -73,7 +78,12 @@ private val ProgressMetric.explanation: String
         ProgressMetric.REPETICOES -> "O maior número de repetições em uma série."
     }
 
-/** Evolução de um exercício ao longo dos treinos concluídos. */
+private enum class ProgressView(val label: String) {
+    HISTORICO("Treinos feitos"),
+    EXERCICIO("Por exercício")
+}
+
+/** Treinos concluídos, um a um, e a evolução de cada exercício ao longo deles. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHostState) {
@@ -94,6 +104,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
     val filtered = remember(sessions, selectedWorkout) {
         sessions.filter { selectedWorkout.first == null || it.treinoId == selectedWorkout.first }
     }
+    var view by rememberSaveable { mutableStateOf(ProgressView.HISTORICO) }
     var pendingDelete by remember { mutableStateOf<WorkoutSession?>(null) }
 
     // Só exercícios com anotações; o nome atual da biblioteca prevalece sobre o guardado
@@ -123,7 +134,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Evolução", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Histórico e evolução", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = { viewModel.closeProgress() }, modifier = Modifier.testTag("btn_close_progress")) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
@@ -148,7 +159,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                 item(key = "vazio") {
                     Text(
                         text = "Ainda não há treinos concluídos. Toque em Iniciar em um treino, ajuste o que fez e " +
-                            "conclua: a evolução aparece aqui.",
+                            "conclua: ele aparece aqui.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -158,6 +169,21 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                     )
                 }
                 return@LazyColumn
+            }
+            item(key = "visao") {
+                TabRow(
+                    selectedTabIndex = view.ordinal,
+                    containerColor = MaterialTheme.colorScheme.background
+                ) {
+                    ProgressView.entries.forEach { option ->
+                        Tab(
+                            selected = option == view,
+                            onClick = { view = option },
+                            text = { Text(option.label) },
+                            modifier = Modifier.testTag("tab_progress_${option.name.lowercase()}")
+                        )
+                    }
+                }
             }
             // Com um único treino não há o que filtrar
             if (workoutOptions.size > 2) {
@@ -171,6 +197,22 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                         testTag = "dropdown_progress_workout"
                     )
                 }
+            }
+            if (view == ProgressView.HISTORICO) {
+                val history = filtered.sortedWith(
+                    compareByDescending<WorkoutSession> { it.data }.thenByDescending { it.inicio }
+                )
+                items(history, key = { it.id }) { session ->
+                    SessionCard(
+                        session = session,
+                        onOpenExercise = { exerciseId ->
+                            chosenId = exerciseId
+                            view = ProgressView.EXERCICIO
+                        },
+                        onDelete = { pendingDelete = session }
+                    )
+                }
+                return@LazyColumn
             }
             item(key = "exercicio") {
                 SelectField(
@@ -220,16 +262,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                         text = "${metric.format(point.value)} ${metric.unit}",
                         style = MaterialTheme.typography.titleSmall
                     )
-                    IconButton(
-                        onClick = { pendingDelete = point.session },
-                        modifier = Modifier.testTag("btn_delete_session_${point.session.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = "Excluir registro de ${formatDate(point.session.data)}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    DeleteSessionButton(point.session, "btn_delete_session_${point.session.id}") { pendingDelete = point.session }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
@@ -247,6 +280,64 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                 viewModel.deleteSession(session.id)
             },
             onDismiss = { pendingDelete = null }
+        )
+    }
+}
+
+@Composable
+private fun SessionCard(
+    session: WorkoutSession,
+    onOpenExercise: (exerciseId: String) -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("session_card_${session.id}")
+    ) {
+        Column(modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 14.dp, end = 4.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = session.treinoNome, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "${formatDateWithWeekday(session.data)} · ${formatTime(session.inicio)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DeleteSessionButton(session, "btn_delete_history_${session.id}", onDelete)
+            }
+            session.exercicios.forEach { log ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClickLabel = "Ver evolução") { onOpenExercise(log.exercicioId) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(text = log.nome, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = log.label(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteSessionButton(session: WorkoutSession, testTag: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag(testTag)) {
+        Icon(
+            imageVector = Icons.Outlined.Delete,
+            contentDescription = "Excluir registro de ${formatDate(session.data)}",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

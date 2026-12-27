@@ -81,10 +81,14 @@ class AppFlowTest {
         fun finish() {
             tap("btn_finish_active")
             tap("btn_confirm_finish")
+            // O treino concluído aparece na hora, inteiro
+            rule.onNodeWithTag("session_card_" + viewModel.repository.sessions.value.last().id).assertIsDisplayed()
         }
         tap(start)
         rule.onNodeWithTag("input_log_carga_0-0").assertTextEquals("50")
         finish()
+        rule.onNodeWithText("8×50 kg, 8×50 kg, 8×50 kg, 8×50 kg").assertIsDisplayed()
+        tap("btn_close_progress")
 
         tap(start)
         rule.onNodeWithTag("input_log_carga_0-$lastSet").performTextReplacement("55")
@@ -97,6 +101,7 @@ class AppFlowTest {
         tap("btn_finish_active")
         rule.onNodeWithText("Supino Reto com Barra: 6 × 55 kg", substring = true).assertIsDisplayed()
         tap("btn_confirm_finish")
+        tap("btn_close_progress")
 
         tap(start)
         rule.onNodeWithTag("input_log_carga_0-0").assertTextEquals("55")
@@ -105,8 +110,7 @@ class AppFlowTest {
         tap("btn_confirm_discard")
 
         tap("btn_open_progress")
-        rule.onNodeWithTag("dropdown_progress_exercise").performClick()
-        rule.onNodeWithText("Supino Reto com Barra").performClick()
+        rule.onNodeWithText("8×50 kg, 8×50 kg, 8×50 kg, 6×55 kg").performClick()
         rule.onNodeWithTag("progress_value").assertTextEquals("55 kg")
         rule.onNodeWithTag("btn_delete_session_" + viewModel.repository.sessions.value.last().id).performScrollTo().performClick()
         tap("btn_confirm_delete_session")
