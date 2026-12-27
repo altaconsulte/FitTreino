@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -41,9 +43,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.model.ExerciseLog
-import com.example.model.Visit
+import com.example.model.WorkoutSession
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.ChartPoint
+import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.LineChart
 import com.example.ui.components.SelectField
 import com.example.util.ProgressMetric
@@ -57,30 +60,46 @@ import com.example.util.progressOf
 import java.util.Locale
 import kotlin.math.abs
 
+private const val ALL_WORKOUTS = "Todos"
+
 private fun ProgressMetric.format(value: Double): String =
     if (this == ProgressMetric.VOLUME || this == ProgressMetric.UM_RM) String.format(Locale.US, "%.0f", value) else value.formatCarga()
 
 private val ProgressMetric.explanation: String
     get() = when (this) {
-        ProgressMetric.CARGA -> "O maior peso usado em cada visita."
+        ProgressMetric.CARGA -> "O maior peso usado em cada treino."
         ProgressMetric.UM_RM -> "Peso máximo estimado para uma única repetição, a partir de séries de até 12. É só uma estimativa."
-        ProgressMetric.VOLUME -> "Soma de repetições × peso de todas as séries da visita."
+        ProgressMetric.VOLUME -> "Soma de repetições × peso de todas as séries do treino."
         ProgressMetric.REPETICOES -> "O maior número de repetições em uma série."
     }
 
-/** Evolução de um exercício ao longo das visitas, com o mesmo filtro da aba Visitas. */
+/** Evolução de um exercício ao longo dos treinos concluídos. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressScreen(viewModel: FitTreinoViewModel) {
-    val visits by viewModel.repository.visits.collectAsState()
+fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHostState) {
+    val sessions by viewModel.repository.sessions.collectAsState()
     val exercises by viewModel.repository.exercises.collectAsState()
-    val filter by viewModel.visitFilter.collectAsState()
-    val filtered = remember(visits, filter) { visits.filter(filter::matches) }
+    val workouts by viewModel.repository.workouts.collectAsState()
 
-    // Só exercícios com anotações; o nome atual da biblioteca prevalece sobre o guardado na visita
+    // O mesmo exercício pode estar em treinos de pessoas diferentes; o filtro separa as evoluções
+    val workoutOptions = remember(sessions, workouts) {
+        val names = workouts.associate { it.id to it.nome }
+        listOf<Pair<String?, String>>(null to ALL_WORKOUTS) + sessions
+            .sortedByDescending { it.data }
+            .distinctBy { it.treinoId }
+            .map { it.treinoId to (names[it.treinoId] ?: it.treinoNome) }
+    }
+    var chosenWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedWorkout = workoutOptions.find { it.first == chosenWorkoutId } ?: workoutOptions.first()
+    val filtered = remember(sessions, selectedWorkout) {
+        sessions.filter { selectedWorkout.first == null || it.treinoId == selectedWorkout.first }
+    }
+    var pendingDelete by remember { mutableStateOf<WorkoutSession?>(null) }
+
+    // Só exercícios com anotações; o nome atual da biblioteca prevalece sobre o guardado
     val options = remember(filtered, exercises) {
         val names = exercises.associate { it.id to it.nome }
-        filtered.flatMap(Visit::cargas)
+        filtered.flatMap(WorkoutSession::exercicios)
             .distinctBy(ExerciseLog::exercicioId)
             .map { it.exercicioId to (names[it.exercicioId] ?: it.nome) }
             .sortedBy { it.second.lowercase() }
@@ -114,6 +133,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel) {
                 expandedHeight = 52.dp
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = Modifier.fillMaxSize()
     ) { innerPadding ->
         LazyColumn(
@@ -124,18 +144,11 @@ fun ProgressScreen(viewModel: FitTreinoViewModel) {
                 .padding(innerPadding)
                 .testTag("progress_list")
         ) {
-            item(key = "filtros") {
-                VisitFilters(filter = filter, onChange = { viewModel.setVisitFilter(it) })
-            }
             if (selected == null || metric == null) {
                 item(key = "vazio") {
                     Text(
-                        text = if (visits.any { it.cargas.isNotEmpty() }) {
-                            "Nenhuma carga anotada com esse filtro."
-                        } else {
-                            "Ainda não há cargas anotadas. Em uma visita, escolha o treino feito e preencha as séries: " +
-                                "a evolução aparece aqui."
-                        },
+                        text = "Ainda não há treinos concluídos. Toque em Iniciar em um treino, ajuste o que fez e " +
+                            "conclua: a evolução aparece aqui.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -145,6 +158,19 @@ fun ProgressScreen(viewModel: FitTreinoViewModel) {
                     )
                 }
                 return@LazyColumn
+            }
+            // Com um único treino não há o que filtrar
+            if (workoutOptions.size > 2) {
+                item(key = "treino") {
+                    SelectField(
+                        label = "Treino",
+                        selectedText = selectedWorkout.second,
+                        options = workoutOptions,
+                        optionText = { it.second },
+                        onSelect = { chosenWorkoutId = it.first },
+                        testTag = "dropdown_progress_workout"
+                    )
+                }
             }
             item(key = "exercicio") {
                 SelectField(
@@ -178,14 +204,10 @@ fun ProgressScreen(viewModel: FitTreinoViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.openEditVisit(point.visit) }
-                        .padding(vertical = 6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = listOf(formatDateWithWeekday(point.visit.data), point.visit.referencia)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · "),
+                            text = formatDateWithWeekday(point.session.data),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
@@ -198,16 +220,40 @@ fun ProgressScreen(viewModel: FitTreinoViewModel) {
                         text = "${metric.format(point.value)} ${metric.unit}",
                         style = MaterialTheme.typography.titleSmall
                     )
+                    IconButton(
+                        onClick = { pendingDelete = point.session },
+                        modifier = Modifier.testTag("btn_delete_session_${point.session.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Excluir registro de ${formatDate(point.session.data)}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
+
+    pendingDelete?.let { session ->
+        ConfirmDialog(
+            title = "Excluir registro?",
+            message = "O registro de \"${session.treinoNome}\" em ${formatDate(session.data)} será excluído, com todos os exercícios desse dia.",
+            confirmLabel = "Excluir",
+            confirmTestTag = "btn_confirm_delete_session",
+            onConfirm = {
+                pendingDelete = null
+                viewModel.deleteSession(session.id)
+            },
+            onDismiss = { pendingDelete = null }
+        )
+    }
 }
 
 @Composable
 private fun ProgressCard(points: List<ProgressPoint>, metric: ProgressMetric) {
-    // A escolha volta para a visita mais recente quando os dados mudam
+    // A escolha volta para o treino mais recente quando os dados mudam
     var selectedIndex by remember(points) { mutableIntStateOf(points.lastIndex) }
     val current = points[selectedIndex]
     val change = current.value - points.first().value
@@ -226,11 +272,11 @@ private fun ProgressCard(points: List<ProgressPoint>, metric: ProgressMetric) {
             )
             Text(
                 text = when {
-                    points.size == 1 -> "${formatDateWithWeekday(current.visit.data)}. Com mais uma visita, a linha aparece."
-                    selectedIndex == 0 -> "${formatDateWithWeekday(current.visit.data)} · primeiro registro"
-                    changeText == "0" -> "${formatDateWithWeekday(current.visit.data)} · igual ao primeiro registro"
-                    else -> "${formatDateWithWeekday(current.visit.data)} · ${if (change > 0) "+" else "−"}$changeText " +
-                        "${metric.unit} desde ${formatDate(points.first().visit.data)}"
+                    points.size == 1 -> "${formatDateWithWeekday(current.session.data)}. Com mais um treino, a linha aparece."
+                    selectedIndex == 0 -> "${formatDateWithWeekday(current.session.data)} · primeiro registro"
+                    changeText == "0" -> "${formatDateWithWeekday(current.session.data)} · igual ao primeiro registro"
+                    else -> "${formatDateWithWeekday(current.session.data)} · ${if (change > 0) "+" else "−"}$changeText " +
+                        "${metric.unit} desde ${formatDate(points.first().session.data)}"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,9 +285,9 @@ private fun ProgressCard(points: List<ProgressPoint>, metric: ProgressMetric) {
                 points = remember(points) {
                     points.map {
                         ChartPoint(
-                            x = (isoToUtcMillis(it.visit.data) ?: 0L) + it.visit.inicio * 60_000L,
+                            x = (isoToUtcMillis(it.session.data) ?: 0L) + it.session.inicio * 60_000L,
                             y = it.value,
-                            xLabel = formatDate(it.visit.data)
+                            xLabel = formatDate(it.session.data)
                         )
                     }
                 },

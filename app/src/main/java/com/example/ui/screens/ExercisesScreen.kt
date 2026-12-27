@@ -49,16 +49,6 @@ import com.example.util.plural
 fun Exercise.shortSummary(): String = 
     listOf(grupoMuscular.displayName, maquina).filter { it.isNotBlank() }.joinToString(" · ")
 
-fun List<Exercise>.matching(query: String): List<Exercise> {
-    val term = query.trim()
-    if (term.isEmpty()) return this
-    return filter {
-        it.nome.contains(term, ignoreCase = true) ||
-            it.grupoMuscular.displayName.contains(term, ignoreCase = true) ||
-            it.maquina.contains(term, ignoreCase = true)
-    }
-}
-
 @Composable
 fun ExercisesScreen(
     viewModel: FitTreinoViewModel,
@@ -82,27 +72,7 @@ fun ExercisesScreen(
                     .testTag("input_search_exercise")
             )
 
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item(key = "all") {
-                    MuscleFilterChip(
-                        label = "Todos",
-                        selected = selectedFilter == null,
-                        onClick = { viewModel.setMuscleFilter(null) },
-                        modifier = Modifier.testTag("filter_chip_all")
-                    )
-                }
-                items(MuscleGroup.entries, key = { it.name }) { group ->
-                    MuscleFilterChip(
-                        label = group.displayName,
-                        selected = selectedFilter == group,
-                        onClick = { viewModel.setMuscleFilter(group) },
-                        modifier = Modifier.testTag("filter_chip_${group.name}")
-                    )
-                }
-            }
+            MuscleFilterRow(selected = selectedFilter, onSelect = { viewModel.setMuscleFilter(it) })
 
             if (exercises.isEmpty()) {
                 val isFiltering = searchQuery.isNotBlank() || selectedFilter != null
@@ -150,6 +120,31 @@ fun ExercisesScreen(
                 confirmTestTag = "btn_confirm_delete_exercise",
                 onConfirm = { viewModel.confirmDeleteUnusedExercise() },
                 onDismiss = { viewModel.cancelDeleteExercise() }
+            )
+        }
+    }
+}
+
+@Composable
+fun MuscleFilterRow(selected: MuscleGroup?, onSelect: (MuscleGroup?) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "all") {
+            MuscleFilterChip(
+                label = "Todos",
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                modifier = Modifier.testTag("filter_chip_all")
+            )
+        }
+        items(MuscleGroup.entries, key = { it.name }) { group ->
+            MuscleFilterChip(
+                label = group.displayName,
+                selected = selected == group,
+                onClick = { onSelect(group) },
+                modifier = Modifier.testTag("filter_chip_${group.name}")
             )
         }
     }

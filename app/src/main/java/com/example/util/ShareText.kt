@@ -34,12 +34,7 @@ fun visitsSummary(visits: List<Visit>): String {
 }
 
 /** Relatório das visitas em texto, da mais antiga para a mais recente. */
-fun visitsMessage(
-    visits: List<Visit>,
-    filter: VisitFilter,
-    includeNotes: Boolean,
-    includeLoads: Boolean = true
-): String = buildString {
+fun visitsMessage(visits: List<Visit>, filter: VisitFilter, includeNotes: Boolean): String = buildString {
     appendLine("Visitas à academia")
     when {
         filter.de != null && filter.ate != null -> appendLine("Período: ${formatDate(filter.de)} a ${formatDate(filter.ate)}")
@@ -53,8 +48,6 @@ fun visitsMessage(
         appendLine()
         appendLine("${formatDateWithWeekday(visit.data)} · ${visit.timeLabel()}")
         if (visit.referencia.isNotBlank()) appendLine(visit.referencia)
-        if (visit.treinoNome.isNotBlank()) appendLine("Treino: ${visit.treinoNome}")
-        if (includeLoads) visit.cargas.forEach { appendLine("- ${it.nome}: ${it.label()}") }
         if (includeNotes && visit.observacao.isNotBlank()) appendLine("Obs.: ${visit.observacao}")
     }
 }.trimEnd()

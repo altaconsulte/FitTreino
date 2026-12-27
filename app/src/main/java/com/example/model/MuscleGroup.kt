@@ -8,6 +8,9 @@ enum class MuscleGroup(val displayName: String) {
     BRACOS("Braços"),
     ABDOMEN("Abdômen"),
     CARDIO("Cardio"),
+    CALISTENIA("Calistenia"),
+    FUNCIONAL("Funcional"),
+    ALONGAMENTO("Alongamento"),
     OUTRO("Outro");
 
     companion object {

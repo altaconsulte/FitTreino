@@ -122,7 +122,7 @@ object InitialData {
                 maquina = "Esteira",
                 observacoes = "Aquecimento 3 min caminhada, 15 min corrida moderada, 2 min desaquecimento."
             )
-        )
+        ) + ExerciseCatalog.exercises
     }
 
     fun getDefaultWorkouts(): List<Workout> {

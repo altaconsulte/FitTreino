@@ -1,14 +1,18 @@
 package com.example.data
 
 import android.util.Base64
+import com.example.model.ActiveExercise
+import com.example.model.ActiveWorkout
 import com.example.model.Exercise
 import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
 import com.example.model.MuscleGroup
+import com.example.model.SetDraft
 import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
+import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 import com.example.util.Limits
 import com.example.util.MINUTES_IN_DAY
@@ -146,6 +150,90 @@ object JsonSerialization {
         )
     }
 
+    fun sessionToJson(session: WorkoutSession): JSONObject {
+        return JSONObject().apply {
+            put("id", session.id)
+            put("treinoId", session.treinoId)
+            put("treino", session.treinoNome)
+            put("data", session.data)
+            put("inicio", session.inicio)
+            put("exercicios", JSONArray(session.exercicios.map { log ->
+                JSONObject()
+                    .put("exercicioId", log.exercicioId)
+                    .put("nome", log.nome)
+                    .put("series", JSONArray(log.series.map { set ->
+                        JSONObject()
+                            .put("repeticoes", set.repeticoes ?: JSONObject.NULL)
+                            .put("carga", set.carga ?: JSONObject.NULL)
+                    }))
+            }))
+        }
+    }
+
+    fun sessionFromJson(json: JSONObject): WorkoutSession {
+        return WorkoutSession(
+            id = json.idOrNew(),
+            treinoId = json.text("treinoId", ""),
+            treinoNome = json.text("treino", "Treino"),
+            data = json.validDate(),
+            inicio = json.getInt("inicio").coerceIn(0, MINUTES_IN_DAY - 1),
+            exercicios = json.getJSONArray("exercicios").objects().map { log ->
+                ExerciseLog(
+                    exercicioId = log.getString("exercicioId"),
+                    nome = log.requiredName(),
+                    series = log.getJSONArray("series").objects().map { set ->
+                        SetLog(
+                            repeticoes = if (set.isNull("repeticoes")) null else set.optInt("repeticoes").takeIf { it in Limits.REPETICOES },
+                            carga = set.cargaOrNull("carga")
+                        )
+                    }.filterNot { it.isEmpty }
+                )
+            }
+        )
+    }
+
+    fun activeWorkoutToJson(active: ActiveWorkout): JSONObject {
+        fun setToJson(set: SetDraft) = JSONObject().put("reps", set.reps).put("carga", set.carga)
+        return JSONObject().apply {
+            put("treinoId", active.treinoId)
+            put("treino", active.treinoNome)
+            put("data", active.data)
+            put("inicio", active.inicio)
+            put("exercicios", JSONArray(active.exercicios.map { exercise ->
+                JSONObject()
+                    .put("exercicioId", exercise.exercicioId)
+                    .put("nome", exercise.nome)
+                    .put("planejado", setToJson(exercise.planned))
+                    .put("series", JSONArray(exercise.sets.map(::setToJson)))
+                    .put("pulado", exercise.skipped)
+            }))
+        }
+    }
+
+    fun activeWorkoutFromJson(json: JSONObject): ActiveWorkout {
+        fun setFromJson(set: JSONObject) = SetDraft(set.getString("reps"), set.getString("carga"))
+        return ActiveWorkout(
+            treinoId = json.getString("treinoId"),
+            treinoNome = json.getString("treino"),
+            data = json.validDate(),
+            inicio = json.getInt("inicio"),
+            exercicios = json.getJSONArray("exercicios").objects().map { exercise ->
+                ActiveExercise(
+                    exercicioId = exercise.getString("exercicioId"),
+                    nome = exercise.getString("nome"),
+                    planned = setFromJson(exercise.getJSONObject("planejado")),
+                    sets = exercise.getJSONArray("series").objects().map(::setFromJson),
+                    skipped = exercise.getBoolean("pulado")
+                )
+            }
+        )
+    }
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+    private fun JSONObject.validDate(): String =
+        getString("data").also { requireNotNull(isoToUtcMillis(it)) { "Data inválida" } }
+
     fun visitToJson(visit: Visit): JSONObject {
         return JSONObject().apply {
             put("id", visit.id)
@@ -154,40 +242,10 @@ object JsonSerialization {
             put("fim", visit.fim ?: JSONObject.NULL)
             put("referencia", visit.referencia)
             put("observacao", visit.observacao)
-            put("treinoId", visit.treinoId ?: JSONObject.NULL)
-            put("treino", visit.treinoNome)
-            put("cargas", JSONArray(visit.cargas.map(::exerciseLogToJson)))
         }
-    }
-
-    private fun exerciseLogToJson(log: ExerciseLog): JSONObject {
-        return JSONObject().apply {
-            put("exercicioId", log.exercicioId)
-            put("nome", log.nome)
-            put("series", JSONArray(log.series.map { set ->
-                JSONObject()
-                    .put("repeticoes", set.repeticoes ?: JSONObject.NULL)
-                    .put("carga", set.carga ?: JSONObject.NULL)
-            }))
-        }
-    }
-
-    private fun exerciseLogFromJson(json: JSONObject): ExerciseLog {
-        val sets = json.optJSONArray("series") ?: JSONArray()
-        return ExerciseLog(
-            exercicioId = json.getString("exercicioId"),
-            nome = json.requiredName(),
-            series = (0 until sets.length()).mapNotNull { sets.optJSONObject(it) }.map { set ->
-                SetLog(
-                    repeticoes = if (set.isNull("repeticoes")) null else set.optInt("repeticoes").takeIf { it in Limits.REPETICOES },
-                    carga = set.cargaOrNull("carga")
-                )
-            }.filterNot { it.isEmpty }
-        )
     }
 
     fun visitFromJson(json: JSONObject): Visit {
-        val cargas = json.optJSONArray("cargas") ?: JSONArray()
         val data = json.getString("data")
         val inicio = json.getInt("inicio")
         require(isoToUtcMillis(data) != null && inicio in 0 until MINUTES_IN_DAY) { "visita com data ou hora inválida" }
@@ -197,13 +255,7 @@ object JsonSerialization {
             inicio = inicio,
             fim = if (json.isNull("fim")) null else json.optInt("fim").takeIf { it > inicio && it < MINUTES_IN_DAY },
             referencia = json.text("referencia", "").take(Limits.REFERENCIA_CHARS),
-            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS),
-            treinoId = json.text("treinoId", "").ifBlank { null },
-            treinoNome = json.text("treino", ""),
-            // Uma anotação ilegível não descarta a visita
-            cargas = (0 until cargas.length())
-                .mapNotNull { runCatching { exerciseLogFromJson(cargas.getJSONObject(it)) }.getOrNull() }
-                .filter { it.series.isNotEmpty() }
+            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS)
         )
     }
 
@@ -309,6 +361,7 @@ object JsonSerialization {
             put("exercicios", exArray)
             put("treinos", trArray)
             put("visitas", JSONArray(pkg.visitas.map(::visitToJson)))
+            put("registros", JSONArray(pkg.registros.map(::sessionToJson)))
         }
         return root.toString(2)
     }
@@ -333,9 +386,10 @@ object JsonSerialization {
                 treinos.add(workoutFromJson(trArray.getJSONObject(i), exercisesById))
             }
 
-            // Backups de versões antigas não têm visitas
+            // Backups de versões antigas não têm visitas nem registros de treino
             val visitsArray = root.optJSONArray("visitas") ?: JSONArray()
             val visitas = (0 until visitsArray.length()).map { visitFromJson(visitsArray.getJSONObject(it)) }
+            val registros = (root.optJSONArray("registros") ?: JSONArray()).objects().map(::sessionFromJson)
 
             Result.success(
                 FullBackupPackage(
@@ -344,7 +398,8 @@ object JsonSerialization {
                     dataExportacao = root.optLong("dataExportacao", System.currentTimeMillis()),
                     exercicios = exercicios.distinctBy { it.id },
                     treinos = treinos.distinctBy { it.id },
-                    visitas = visitas.distinctBy { it.id }
+                    visitas = visitas.distinctBy { it.id },
+                    registros = registros.distinctBy { it.id }
                 )
             )
         } catch (e: Exception) {

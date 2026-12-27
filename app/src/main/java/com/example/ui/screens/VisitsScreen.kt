@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,7 +51,6 @@ import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
-import com.example.ui.components.SecondaryButton
 import com.example.ui.icons.AppIcons
 import com.example.util.Limits
 import com.example.util.formatDateWithWeekday
@@ -101,27 +102,21 @@ fun VisitsScreen(
             VisitFilters(filter = filter, onChange = { viewModel.setVisitFilter(it) })
         }
         item(key = "resumo") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton(
-                        text = "Evolução",
-                        icon = AppIcons.ShowChart,
-                        onClick = { viewModel.openProgress() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_open_progress")
-                    )
-                    SecondaryButton(
-                        text = "Compartilhar",
-                        icon = Icons.Default.Share,
-                        onClick = { showShare = true },
-                        enabled = filtered.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_share_visits")
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = visitsSummary(filtered),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = { showShare = true },
+                    enabled = filtered.isNotEmpty(),
+                    modifier = Modifier.testTag("btn_share_visits")
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Compartilhar")
                 }
-                Text(text = visitsSummary(filtered), style = MaterialTheme.typography.titleSmall)
             }
         }
         if (filtered.isEmpty()) {
@@ -163,9 +158,9 @@ fun VisitsScreen(
         ShareVisitsDialog(
             visits = filtered,
             isFiltered = filter.isActive,
-            onShare = { includeNotes, includeLoads ->
+            onShare = { includeNotes ->
                 showShare = false
-                val message = visitsMessage(filtered, filter, includeNotes, includeLoads)
+                val message = visitsMessage(filtered, filter, includeNotes)
                 if (message.length > Limits.MENSAGEM_CHARS) {
                     viewModel.postFeedback("São visitas demais para uma mensagem. Escolha um período menor.")
                 } else {
@@ -178,7 +173,7 @@ fun VisitsScreen(
 }
 
 @Composable
-fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
+private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SearchField(
             value = filter.referencia,
@@ -237,16 +232,6 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (visit.treinoNome.isNotBlank() || visit.cargas.isNotEmpty()) {
-                    Text(
-                        text = listOfNotNull(
-                            visit.treinoNome.ifBlank { null },
-                            "com cargas".takeIf { visit.cargas.isNotEmpty() }
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 if (visit.observacao.isNotBlank()) {
                     Text(
                         text = visit.observacao,
@@ -273,12 +258,10 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
 private fun ShareVisitsDialog(
     visits: List<Visit>,
     isFiltered: Boolean,
-    onShare: (includeNotes: Boolean, includeLoads: Boolean) -> Unit,
+    onShare: (includeNotes: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var includeNotes by rememberSaveable { mutableStateOf(true) }
-    var includeLoads by rememberSaveable { mutableStateOf(true) }
-    val hasLoads = visits.any { it.cargas.isNotEmpty() }
     val hasNotes = visits.any { it.observacao.isNotBlank() }
 
     AlertDialog(
@@ -293,16 +276,24 @@ private fun ShareVisitsDialog(
                         "${visitsSummary(visits)}. Vão todas; para enviar só algumas, filtre antes por data ou referência."
                     }
                 )
-                if (hasLoads) {
-                    CheckRow("Incluir cargas", includeLoads, "check_include_loads") { includeLoads = it }
-                }
                 if (hasNotes) {
-                    CheckRow("Incluir observações", includeNotes, "check_include_notes") { includeNotes = it }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(value = includeNotes, role = Role.Checkbox) { includeNotes = it }
+                            .testTag("check_include_notes")
+                    ) {
+                        Checkbox(checked = includeNotes, onCheckedChange = null)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Incluir observações")
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onShare(includeNotes, includeLoads) }, modifier = Modifier.testTag("btn_confirm_share_visits")) {
+            TextButton(onClick = { onShare(includeNotes) }, modifier = Modifier.testTag("btn_confirm_share_visits")) {
                 Text("Compartilhar")
             }
         },
@@ -310,20 +301,4 @@ private fun ShareVisitsDialog(
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
-}
-
-@Composable
-private fun CheckRow(label: String, checked: Boolean, testTag: String, onChange: (Boolean) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
-            .testTag(testTag)
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null)
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(label)
-    }
 }

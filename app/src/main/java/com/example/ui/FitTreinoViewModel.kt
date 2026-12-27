@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ConflictAction
 import com.example.data.FitTreinoRepository
 import com.example.data.JsonSerialization
+import com.example.model.ActiveExercise
+import com.example.model.ActiveWorkout
 import com.example.model.Exercise
 import com.example.model.MuscleGroup
 import com.example.model.Visit
@@ -17,11 +19,14 @@ import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSharePackage
 import com.example.ui.theme.ThemeMode
-import com.example.util.Limits
-import com.example.util.LoadSuggestion
 import com.example.util.QrCodeHelper
-import com.example.util.formatCarga
+import com.example.util.alphabetical
+import com.example.util.matching
+import com.example.util.nowMinutes
 import com.example.util.readTextLimited
+import com.example.util.todayIso
+import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -35,8 +40,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.util.UUID
 
 enum class BottomTab(val title: String) {
     EXERCICIOS("Exercícios"),
@@ -76,16 +79,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _searchQuery,
         _selectedMuscleFilter
     ) { list, query, filter ->
-        list.filter { exercise ->
-            val matchesFilter = filter == null || exercise.grupoMuscular == filter
-            val matchesQuery = query.isBlank() || 
-                exercise.nome.contains(query, ignoreCase = true) ||
-                exercise.grupoMuscular.displayName.contains(query, ignoreCase = true) ||
-                exercise.maquina.contains(query, ignoreCase = true) ||
-                exercise.observacoes.contains(query, ignoreCase = true)
-            matchesFilter && matchesQuery
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), repository.exercises.value)
+        list.matching(query, filter).alphabetical()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), repository.exercises.value.alphabetical())
 
     // Exercise Dialogs State
     private val _showExerciseEditor = MutableStateFlow(false)
@@ -131,6 +126,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _viewingWorkout = MutableStateFlow<Workout?>(null)
     val viewingWorkout: StateFlow<Workout?> = _viewingWorkout.asStateFlow()
 
+    // Treino em andamento e evolução
+    private val _showActiveWorkout = MutableStateFlow(false)
+    val showActiveWorkout: StateFlow<Boolean> = _showActiveWorkout.asStateFlow()
+
+    private val _showProgress = MutableStateFlow(false)
+    val showProgress: StateFlow<Boolean> = _showProgress.asStateFlow()
+
     // Visitas
     private val _visitFilter = MutableStateFlow(VisitFilter())
     val visitFilter: StateFlow<VisitFilter> = _visitFilter.asStateFlow()
@@ -140,12 +142,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _visitEditing = MutableStateFlow<Visit?>(null)
     val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
-
-    private val _visitLogDraft = MutableStateFlow(VisitLogDraft())
-    val visitLogDraft: StateFlow<VisitLogDraft> = _visitLogDraft.asStateFlow()
-
-    private val _showProgress = MutableStateFlow(false)
-    val showProgress: StateFlow<Boolean> = _showProgress.asStateFlow()
 
     // Sharing & Import
     private val shareWorkoutId = MutableStateFlow<String?>(null)
@@ -442,6 +438,52 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _viewingWorkout.value = null
     }
 
+    // --- Treino em andamento e evolução ---
+
+    /** Começa o treino do zero, no lugar de outro que esteja em andamento. */
+    fun startWorkout(workout: Workout) {
+        repository.setActiveWorkout(ActiveWorkout.from(workout, repository.exercises.value, todayIso(), nowMinutes()))
+        _showActiveWorkout.value = true
+    }
+
+    fun resumeWorkout() {
+        _showActiveWorkout.value = true
+    }
+
+    /** Sai da tela; o treino continua em andamento. */
+    fun leaveActiveWorkout() {
+        _showActiveWorkout.value = false
+    }
+
+    fun updateActiveExercise(index: Int, change: (ActiveExercise) -> ActiveExercise) {
+        repository.setActiveWorkout(repository.activeWorkout.value?.updateExercise(index, change))
+    }
+
+    fun discardActiveWorkout() {
+        repository.setActiveWorkout(null)
+        _showActiveWorkout.value = false
+        postFeedback("Treino descartado.")
+    }
+
+    fun finishActiveWorkout() {
+        if (repository.finishActiveWorkout() == null) return
+        _showActiveWorkout.value = false
+        postFeedback("Treino concluído. Veja em Evolução.")
+    }
+
+    fun openProgress() {
+        _showProgress.value = true
+    }
+
+    fun closeProgress() {
+        _showProgress.value = false
+    }
+
+    fun deleteSession(sessionId: String) {
+        repository.deleteSession(sessionId)
+        postFeedback("Registro excluído.")
+    }
+
     // --- Visitas ---
 
     fun setVisitFilter(filter: VisitFilter) {
@@ -453,15 +495,11 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openCreateVisit() {
         _visitEditing.value = null
-        _visitLogDraft.value = VisitLogDraft()
         _showVisitEditor.value = true
     }
 
     fun openEditVisit(visit: Visit) {
         _visitEditing.value = visit
-        // Se o treino foi excluído, o nome guardado na visita continua valendo
-        val workout = repository.workouts.value.find { it.id == visit.treinoId }
-        _visitLogDraft.value = VisitLogDraft.from(workout, visit.cargas, repository.exercises.value, visit.treinoNome)
         _showVisitEditor.value = true
     }
 
@@ -470,49 +508,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _visitEditing.value = null
     }
 
-    fun setVisitWorkout(workout: Workout?) {
-        _visitLogDraft.value = VisitLogDraft.from(workout, _visitLogDraft.value.toLogs(), repository.exercises.value)
-    }
-
-    fun updateVisitSet(exerciseIndex: Int, setIndex: Int, set: SetDraft) {
-        _visitLogDraft.value = _visitLogDraft.value.updateExercise(exerciseIndex) { draft ->
-            draft.copy(sets = draft.sets.mapIndexed { i, old -> if (i == setIndex) set else old })
-        }
-    }
-
-    fun addVisitSet(exerciseIndex: Int) {
-        _visitLogDraft.value = _visitLogDraft.value.updateExercise(exerciseIndex) { draft ->
-            if (draft.sets.size < Limits.SERIES.last) draft.copy(sets = draft.sets + SetDraft()) else draft
-        }
-    }
-
-    /** Copia a sugestão para os campos vazios, sem mexer no que já foi digitado. */
-    fun fillVisitExercise(exerciseIndex: Int, suggestion: LoadSuggestion) {
-        _visitLogDraft.value = _visitLogDraft.value.updateExercise(exerciseIndex) { draft ->
-            draft.copy(
-                sets = draft.sets.mapIndexed { i, set ->
-                    val suggested = suggestion.setAt(i)
-                    SetDraft(
-                        reps = set.reps.ifBlank { suggested.repeticoes?.toString().orEmpty() },
-                        carga = set.carga.ifBlank { suggested.carga?.formatCarga().orEmpty() }
-                    )
-                }
-            )
-        }
-    }
-
-    fun openProgress() {
-        _showProgress.value = true
-    }
-
-    fun closeProgress() {
-        _showProgress.value = false
-    }
-
-    /** [edited] traz os dados da visita; as cargas vêm do rascunho. */
-    fun saveVisit(edited: Visit) {
-        val draft = _visitLogDraft.value
-        val visit = edited.copy(treinoId = draft.treinoId, treinoNome = draft.treinoNome, cargas = draft.toLogs())
+    fun saveVisit(visit: Visit) {
         repository.saveVisit(visit)
         dismissVisitEditor()
         // Um filtro ativo pode esconder a visita recém-salva; sem aviso, pareceria que ela se perdeu

@@ -54,7 +54,7 @@ fun SettingsBackupDialog(
         ConfirmDialog(
             title = "Restaurar o padrão?",
             message = "Todos os seus exercícios e treinos serão apagados e substituídos pela lista inicial. " +
-                "As visitas são mantidas. " +
+                "As visitas e os treinos concluídos são mantidos. " +
                 "Exporte um backup antes se quiser guardá-los.",
             confirmLabel = "Apagar e restaurar",
             onConfirm = { viewModel.resetToDefaults() },
@@ -83,7 +83,7 @@ fun SettingsBackupDialog(
 
                 SectionTitle("Backup", modifier = Modifier.padding(top = 16.dp))
                 Text(
-                    text = "Um arquivo com todos os seus exercícios, treinos e visitas.",
+                    text = "Um arquivo com todos os seus exercícios, treinos, cargas e visitas.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
