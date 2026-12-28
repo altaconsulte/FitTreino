@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
@@ -217,7 +219,7 @@ fun ExerciseThumbnail(
     }
 }
 
-/** Posição inicial e final, lado a lado. Não ocupa espaço se o exercício não tem desenho. */
+/** Posição inicial e final, lado a lado, com o aviso de imagem ilustrativa. Não ocupa espaço se o exercício não tem desenho. */
 @Composable
 fun ExerciseFigure(
     exercise: Exercise,
@@ -226,26 +228,37 @@ fun ExerciseFigure(
 ) {
     val figure = rememberFigure(exercise.id) ?: return
     val palette = figurePalette(background)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics {
-                contentDescription = "Desenho de ${exercise.nome}" + if (figure.size > 1) ": posição inicial e final" else ""
-            }
-            .testTag("figure_${exercise.id}")
-    ) {
-        figure.forEach { shapes ->
-            Canvas(
-                modifier = Modifier
-                    // Quadro único fica com o mesmo tamanho, no centro
-                    .weight(1f, fill = figure.size > 1)
-                    .fillMaxWidth(if (figure.size > 1) 1f else 0.5f)
-                    .aspectRatio(FrameArea.width / FrameArea.height)
-            ) {
-                drawFigure(shapes, FrameArea, palette)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = "Desenho de ${exercise.nome}" + if (figure.size > 1) ": posição inicial e final" else ""
+                }
+                .testTag("figure_${exercise.id}")
+        ) {
+            figure.forEach { shapes ->
+                Canvas(
+                    modifier = Modifier
+                        // Quadro único fica com o mesmo tamanho, no centro
+                        .weight(1f, fill = figure.size > 1)
+                        .fillMaxWidth(if (figure.size > 1) 1f else 0.5f)
+                        .aspectRatio(FrameArea.width / FrameArea.height)
+                ) {
+                    drawFigure(shapes, FrameArea, palette)
+                }
             }
         }
+        Text(
+            text = "Imagem ilustrativa",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+        )
     }
 }
