@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -39,10 +40,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ import com.example.ui.components.ChartPoint
 import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.LineChart
 import com.example.ui.components.SelectField
+import com.example.ui.components.ShareReportDialog
 import com.example.util.ProgressMetric
 import com.example.util.ProgressPoint
 import com.example.util.formatCarga
@@ -62,8 +66,16 @@ import com.example.util.formatTime
 import com.example.util.isoToUtcMillis
 import com.example.util.label
 import com.example.util.progressOf
+import com.example.util.shareImage
+import com.example.util.shareText
+import com.example.util.toMessage
+import com.example.util.trainingReport
+import com.example.util.writeImage
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val ALL_WORKOUTS = "Todos"
 
@@ -128,6 +140,15 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
     val metric = chosenMetric.takeIf { it in series } ?: series.keys.firstOrNull()
     val points = metric?.let { series[it] }.orEmpty()
 
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun reportOf(included: List<WorkoutSession>) = trainingReport(
+        sessions = included,
+        exerciseNames = exercises.associate { it.id to it.nome },
+        treino = selectedWorkout.second.takeIf { selectedWorkout.first != null }
+    )
+
     BackHandler { viewModel.closeProgress() }
 
     Scaffold(
@@ -138,6 +159,13 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                 navigationIcon = {
                     IconButton(onClick = { viewModel.closeProgress() }, modifier = Modifier.testTag("btn_close_progress")) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                    }
+                },
+                actions = {
+                    if (filtered.isNotEmpty()) {
+                        IconButton(onClick = { sharing = true }, modifier = Modifier.testTag("btn_share_progress")) {
+                            Icon(imageVector = Icons.Default.Share, contentDescription = "Compartilhar histórico")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -267,6 +295,30 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
+    }
+
+    if (sharing && filtered.isNotEmpty()) {
+        ShareReportDialog(
+            sessions = filtered,
+            workoutName = selectedWorkout.second.takeIf { selectedWorkout.first != null },
+            onShareText = { included ->
+                sharing = false
+                reportOf(included)?.let { context.shareText(it.toMessage(), "Compartilhar histórico") }
+            },
+            onShareImage = { included ->
+                sharing = false
+                val report = reportOf(included)
+                scope.launch {
+                    val uri = withContext(Dispatchers.IO) { runCatching { report?.writeImage(context) }.getOrNull() }
+                    if (uri != null) {
+                        context.shareImage(uri, "Compartilhar relatório")
+                    } else {
+                        viewModel.postFeedback("Não foi possível criar a imagem. Verifique o espaço livre no celular.")
+                    }
+                }
+            },
+            onDismiss = { sharing = false }
+        )
     }
 
     pendingDelete?.let { session ->

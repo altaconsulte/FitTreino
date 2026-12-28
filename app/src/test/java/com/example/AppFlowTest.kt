@@ -50,12 +50,35 @@ class AppFlowTest {
     // O AndroidX guarda o primeiro Application do processo, então os dados vazariam de um teste para outro
     @Before
     fun startFromDefaults() {
+        forgetFileProviderPaths()
         rule.runOnUiThread {
             viewModel.repository.resetToDefaults()
             viewModel.repository.visits.value.forEach { viewModel.repository.deleteVisit(it.id) }
             viewModel.repository.sessions.value.forEach { viewModel.repository.deleteSession(it.id) }
             viewModel.repository.setActiveWorkout(null)
         }
+    }
+
+    @Test
+    fun sharesTheHistoryAsTextAndAsImage() {
+        tap("btn_start_workout_treino-a-peito-triceps")
+        tap("btn_finish_active")
+        tap("btn_confirm_finish")
+
+        fun sharedType(): String? {
+            val chooser = shadowOf(rule.activity).nextStartedActivity ?: return null
+            @Suppress("DEPRECATION")
+            return chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.type
+        }
+        tap("btn_share_progress")
+        tap("btn_share_report_text")
+        assertEquals("text/plain", sharedType())
+
+        tap("btn_share_progress")
+        tap("btn_share_report_image")
+        var type: String? = null
+        rule.waitUntil(10_000) { sharedType()?.also { type = it } != null }
+        assertEquals("image/png", type)
     }
 
     @Test

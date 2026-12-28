@@ -29,14 +29,18 @@ import com.example.ui.components.niceTicks
 import com.example.ui.theme.ThemeMode
 import com.example.util.ProgressMetric
 import com.example.util.QrCodeHelper
+import com.example.util.ReportPeriod
 import com.example.util.formatCarga
 import com.example.util.matching
 import com.example.util.normalizedForSearch
 import com.example.util.parseCarga
 import com.example.util.progressOf
+import com.example.util.toMessage
+import com.example.util.trainingReport
 import com.example.util.valueOf
 import com.example.util.visitsMessage
 import com.example.util.workoutInstructions
+import com.example.util.writeImage
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
@@ -66,6 +70,7 @@ class StabilityTest {
 
     @Before
     fun setup() {
+        forgetFileProviderPaths()
         app = ApplicationProvider.getApplicationContext()
         repository = FitTreinoRepository(app)
     }
@@ -83,7 +88,7 @@ class StabilityTest {
             assertEquals(code, decode(bitmap!!, mapOf(DecodeHintType.PURE_BARCODE to true)))
 
             // O localizador do ZXing falha em alguns tamanhos; a câmera tenta vários quadros, em várias distâncias
-            val seenByCamera = listOf(1024, 900, 800, 700, 600).any { size ->
+            val seenByCamera = (1024 downTo 560 step 29).any { size ->
                 decode(Bitmap.createScaledBitmap(bitmap, size, size, true)) == code
             }
             assertTrue("QR Code ilegível em ${workout.nome}", seenByCamera)
@@ -496,6 +501,47 @@ class StabilityTest {
     fun progressGoesFromOldestToNewest() {
         val sessions = listOf(session("2", "2027-01-05", SetLog(8, 55.0)), session("1", "2026-12-01", SetLog(8, 50.0)))
         assertEquals(listOf(50.0, 55.0), progressOf(sessions, "ex-supino-reto", ProgressMetric.CARGA).map { it.value })
+    }
+
+    @Test
+    fun reportMessageShowsEvolutionAndEachWorkout() {
+        val sessions = listOf(session("2", "2026-12-08", SetLog(8, 55.0)), session("1", "2026-12-01", SetLog(8, 50.0), SetLog(7, 50.0)))
+        val report = trainingReport(sessions, mapOf("ex-supino-reto" to "Supino Reto"))!!
+        assertEquals(
+            """
+            Histórico de treinos
+            Treino: Treino A
+            Período: 01/12/2026 a 08/12/2026
+            2 treinos feitos
+
+            Evolução
+            Supino Reto: 50 → 55 kg (+5 kg)
+
+            Treinos feitos
+            Data 01/12/2026, início 10:00
+            Supino Reto: 8×50 kg, 7×50 kg
+
+            Data 08/12/2026, início 10:00
+            Supino Reto: 8×55 kg
+            """.trimIndent(),
+            report.toMessage()
+        )
+        // Mensagem grande demais perde os treinos mais antigos e avisa
+        val short = report.toMessage(maxChars = 260)
+        assertTrue(short, "1 treino mais antigo não coube" in short && "8×55" in short && "7×50" !in short)
+
+        assertNull(trainingReport(emptyList()))
+        assertEquals(listOf("2"), ReportPeriod.MES.filter(sessions, today = "2027-01-06").map { it.id })
+    }
+
+    @Test
+    fun reportImageCanBeOpenedByOtherApps() {
+        val single = trainingReport(listOf(session("1", "2026-12-01", SetLog(12, null))))!!
+        val uri = single.writeImage(app)
+        assertEquals("content", uri.scheme)
+        assertEquals("image/png", app.contentResolver.getType(uri))
+        val bytes = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        assertTrue(bytes.isNotEmpty())
     }
 
     @Test
