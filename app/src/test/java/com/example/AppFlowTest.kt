@@ -86,6 +86,7 @@ class AppFlowTest {
         tap("btn_start_workout_treino-a-peito-triceps")
         tap("thumb_ex-supino-reto")
         rule.onNodeWithTag("figure_ex-supino-reto").assertIsDisplayed()
+        rule.onNodeWithText("Imagem ilustrativa").assertIsDisplayed()
         tap("btn_close_figure")
         rule.onAllNodesWithTag("figure_ex-supino-reto").assertCountEquals(0)
     }
