@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
 import com.example.model.MuscleGroup
 import com.example.ui.components.EditorScaffold
+import com.example.ui.components.ExerciseThumbnail
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
 import com.example.ui.components.SecondaryButton
@@ -73,10 +74,11 @@ fun ExercisePickerScreen(
                 .toggleable(value = isChecked, role = Role.Checkbox) { checked ->
                     selected = if (checked) selected + exercise.id else selected - exercise.id
                 }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Checkbox(checked = isChecked, onCheckedChange = null)
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            ExerciseThumbnail(exercise, modifier = Modifier.padding(end = 12.dp), size = 48.dp, openOnClick = false)
             ExerciseSummary(exercise)
         }
     }
@@ -102,11 +104,13 @@ fun ReplaceExerciseScreen(
         }
     ) { candidate ->
         Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onSelect(candidate) }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
+            ExerciseThumbnail(candidate, modifier = Modifier.padding(end = 12.dp), size = 48.dp, openOnClick = false)
             ExerciseSummary(candidate)
         }
     }

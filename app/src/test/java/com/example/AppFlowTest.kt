@@ -59,6 +59,15 @@ class AppFlowTest {
     }
 
     @Test
+    fun thumbnailOpensTheLargeFigure() {
+        tap("btn_start_workout_treino-a-peito-triceps")
+        tap("thumb_ex-supino-reto")
+        rule.onNodeWithTag("figure_ex-supino-reto").assertIsDisplayed()
+        tap("btn_close_figure")
+        rule.onAllNodesWithTag("figure_ex-supino-reto").assertCountEquals(0)
+    }
+
+    @Test
     fun workoutViewShowsThePlanAndHasNoEditableField() {
         tap("btn_view_workout_treino-a-peito-triceps")
         rule.onNodeWithText("1. Supino Reto com Barra").assertIsDisplayed()
