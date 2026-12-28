@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
+import com.example.ui.components.ExerciseFigure
 import com.example.ui.components.Metric
 import com.example.util.cargaLabel
 
@@ -122,6 +123,7 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                ExerciseFigure(exercise, modifier = Modifier.padding(top = 8.dp))
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

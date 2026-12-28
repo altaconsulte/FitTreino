@@ -48,6 +48,7 @@ import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.BottomActionBar
 import com.example.ui.components.CompactField
 import com.example.ui.components.ConfirmDialog
+import com.example.ui.components.ExerciseThumbnail
 import com.example.ui.components.PrimaryButton
 import com.example.util.Limits
 import com.example.util.formatCarga
@@ -204,6 +205,9 @@ private fun ActiveExerciseCard(
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (exercise != null) {
+                    ExerciseThumbnail(exercise, modifier = Modifier.padding(top = 4.dp, end = 10.dp))
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "${index + 1}. ${item.nome}", style = MaterialTheme.typography.titleSmall)
                     val details = listOfNotNull(

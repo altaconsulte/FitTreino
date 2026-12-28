@@ -24,12 +24,13 @@ import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.components.ExerciseFigures
 import com.example.ui.components.niceTicks
-import com.example.util.matching
 import com.example.ui.theme.ThemeMode
 import com.example.util.ProgressMetric
 import com.example.util.QrCodeHelper
 import com.example.util.formatCarga
+import com.example.util.matching
 import com.example.util.normalizedForSearch
 import com.example.util.parseCarga
 import com.example.util.progressOf
@@ -278,20 +279,41 @@ class StabilityTest {
     }
 
     @Test
-    fun visitsMessageIsReadableAndCanOmitNotes() {
-        val filter = VisitFilter(referencia = "João", de = "2026-12-01", ate = "2026-12-31")
-        val expected = """
-            Visitas à academia
-            Período: 01/12/2026 a 31/12/2026
-            Referência: João
-            1 visita · 1h15
+    fun visitsMessageFollowsTheAgreedFormat() {
+        val two = listOf(
+            Visit("b", "2026-12-08", 1110, referencia = "João Silva"),
+            Visit("a", "2026-12-01", 1080, 1155, "João Silva", "Aumentou a carga")
+        )
+        val filter = VisitFilter(referencia = "João")
+        assertEquals(
+            """
+            Treino com 2 visitas
+            Referência: João Silva
+            Data 01/12/2026, início 18:00
+            Aumentou a carga
+            Data 08/12/2026, início 18:30
+            """.trimIndent(),
+            visitsMessage(two, filter, includeNotes = true)
+        )
+        assertFalse(visitsMessage(two, filter, includeNotes = false).contains("Aumentou"))
 
-            ter, 01/12/2026 · 18:00 às 19:15
-            João Silva
-            Obs.: Aumentou a carga
-        """.trimIndent()
-        assertEquals(expected, visitsMessage(visits.take(1), filter, includeNotes = true))
-        assertFalse(visitsMessage(visits, VisitFilter(), includeNotes = false).contains("Aumentou"))
+        val mixed = visitsMessage(two + Visit("c", "2026-12-09", 600, referencia = "Maria"), VisitFilter(), includeNotes = false)
+        assertFalse(mixed.contains("Referência:"))
+        assertTrue(mixed.contains("Data 09/12/2026, início 10:00 (Maria)"))
+    }
+
+    @Test
+    fun everyLibraryExerciseHasAFigureAndCreatedOnesDoNot() {
+        InitialData.getDefaultExercises().forEach { exercise ->
+            val figure = ExerciseFigures.find(app, exercise.id)
+            assertNotNull(exercise.nome, figure)
+            assertTrue(exercise.nome, figure!!.size in 1..2)
+            figure.flatten().forEach { shape ->
+                assertTrue(exercise.nome, shape.kind in "LCR" && shape.color in "IFEDAH")
+                assertTrue(exercise.nome, shape.v.size in if (shape.kind == 'L') 5..6 else if (shape.kind == 'C') 3..3 else 5..5)
+            }
+        }
+        assertNull(ExerciseFigures.find(app, Exercise(nome = "Meu", grupoMuscular = MuscleGroup.PEITO).id))
     }
 
     @Test

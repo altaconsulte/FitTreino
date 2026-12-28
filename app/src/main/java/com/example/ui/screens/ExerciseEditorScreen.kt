@@ -30,6 +30,7 @@ import com.example.model.Exercise
 import com.example.model.MuscleGroup
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.EditorScaffold
+import com.example.ui.components.ExerciseFigure
 import com.example.ui.components.PrimaryButton
 import java.util.UUID
 
@@ -94,6 +95,8 @@ fun ExerciseEditorScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
+            // Só os exercícios da biblioteca têm desenho
+            if (initial != null) ExerciseFigure(initial, background = MaterialTheme.colorScheme.background)
             OutlinedTextField(
                 value = nome,
                 onValueChange = {

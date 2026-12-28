@@ -38,6 +38,7 @@ import com.example.model.Workout
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.EmptyState
+import com.example.ui.components.ExerciseThumbnail
 import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
@@ -251,11 +252,14 @@ fun ExerciseCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
+            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
         ) {
+            ExerciseThumbnail(exercise)
             Column(
                 verticalArrangement = Arrangement.spacedBy(1.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp)
             ) {
                 Text(text = exercise.nome, style = MaterialTheme.typography.titleMedium)
                 Text(

@@ -35,19 +35,16 @@ fun visitsSummary(visits: List<Visit>): String {
 
 /** Relatório das visitas em texto, da mais antiga para a mais recente. */
 fun visitsMessage(visits: List<Visit>, filter: VisitFilter, includeNotes: Boolean): String = buildString {
-    appendLine("Visitas à academia")
-    when {
-        filter.de != null && filter.ate != null -> appendLine("Período: ${formatDate(filter.de)} a ${formatDate(filter.ate)}")
-        filter.de != null -> appendLine("Período: a partir de ${formatDate(filter.de)}")
-        filter.ate != null -> appendLine("Período: até ${formatDate(filter.ate)}")
-    }
-    if (filter.referencia.isNotBlank()) appendLine("Referência: ${filter.referencia.trim()}")
-    appendLine(visitsSummary(visits))
+    val references = visits.map { it.referencia.trim() }.distinctBy { it.normalizedForSearch() }
+    val reference = references.singleOrNull() ?: filter.referencia.trim()
 
+    appendLine("Treino com ${plural(visits.size, "visita", "visitas")}")
+    if (reference.isNotEmpty()) appendLine("Referência: $reference")
     visits.sortedWith(compareBy({ it.data }, { it.inicio })).forEach { visit ->
+        append("Data ${formatDate(visit.data)}, início ${formatTime(visit.inicio)}")
+        // Com referências diferentes na mesma mensagem, cada visita diz a sua
+        if (references.size > 1 && visit.referencia.isNotBlank()) append(" (${visit.referencia.trim()})")
         appendLine()
-        appendLine("${formatDateWithWeekday(visit.data)} · ${visit.timeLabel()}")
-        if (visit.referencia.isNotBlank()) appendLine(visit.referencia)
-        if (includeNotes && visit.observacao.isNotBlank()) appendLine("Obs.: ${visit.observacao}")
+        if (includeNotes && visit.observacao.isNotBlank()) appendLine(visit.observacao.trim())
     }
 }.trimEnd()
