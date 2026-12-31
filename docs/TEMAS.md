@@ -23,7 +23,8 @@ Fundo cinza-claro, cartões sem contorno, cantos arredondados, um único destaqu
 ## Tema 2: Ficha de treino
 
 Inspirado na ficha de papel da academia: tinta azul-marinho, linhas de tabela, títulos com serifa e
-lápis vermelho para o que mudou. Usa a letra que já vem no Android, sem arquivos de fonte no app.
+lápis vermelho para o que mudou. Usa a letra que já vem no Android, sem arquivos de fonte no app. O ícone é um halter
+sobre papel pautado azul-marinho, sublinhado a lápis.
 
 | | Fundo | Texto | Linhas | Botão | Vermelho |
 |---|---|---|---|---|---|
