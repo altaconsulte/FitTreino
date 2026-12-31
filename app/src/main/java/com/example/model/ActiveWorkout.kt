@@ -15,7 +15,8 @@ data class ActiveExercise(
     val nome: String,
     val planned: SetDraft,
     val sets: List<SetDraft>,
-    val skipped: Boolean = false
+    val skipped: Boolean = false,
+    val unidade: LoadUnit = LoadUnit()
 ) {
     fun doneSets(): List<SetLog> = if (skipped) emptyList() else sets.map { it.toLog() }.filterNot { it.isEmpty }
 
@@ -24,9 +25,11 @@ data class ActiveExercise(
      * planejada, nada muda: uma faixa como "10-12" não vira "10" sozinha.
      */
     fun nextPlan(ref: WorkoutExerciseRef): WorkoutExerciseRef {
-        val last = doneSets().lastOrNull()
-        if (last == null || last == planned.toLog()) return ref
+        val last = doneSets().lastOrNull() ?: return ref
+        // Trocar kg por unidades vale para o treino mesmo que os números sejam os planejados
+        if (last == planned.toLog()) return ref.copy(unidade = unidade)
         return ref.copy(
+            unidade = unidade,
             repeticoes = last.repeticoes?.let { reps ->
                 // "45s" ou "20 min" mantêm a unidade; uma faixa como "10-12" vira o número feito
                 val unit = Regex("\\d+(\\s*\\p{L}+)").matchEntire(ref.repeticoes.trim())?.groupValues?.get(1)
@@ -46,7 +49,7 @@ data class ActiveWorkout(
     val exercicios: List<ActiveExercise>
 ) {
     fun logs(): List<ExerciseLog> = exercicios
-        .map { ExerciseLog(it.exercicioId, it.nome, it.doneSets()) }
+        .map { ExerciseLog(it.exercicioId, it.nome, it.doneSets(), it.unidade) }
         .filter { it.series.isNotEmpty() }
 
     /** O treino com os valores que serão o ponto de partida da próxima vez. */
@@ -72,7 +75,7 @@ data class ActiveWorkout(
                     // De uma faixa como "10-12", o primeiro número
                     val reps = Regex("\\d+").find(ref.repeticoes)?.value.orEmpty().take(4)
                     val planned = SetDraft(reps, ref.carga?.formatCarga().orEmpty())
-                    ActiveExercise(ref.exercicioId, name, planned, List(ref.series) { planned })
+                    ActiveExercise(ref.exercicioId, name, planned, List(ref.series) { planned }, unidade = ref.unidade)
                 }
             )
         }

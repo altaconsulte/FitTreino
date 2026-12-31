@@ -33,17 +33,38 @@ fun visitsSummary(visits: List<Visit>): String {
     return if (total > 0) "$count · ${formatDuration(total)}" else count
 }
 
-/** Relatório das visitas em texto, da mais antiga para a mais recente. */
-fun visitsMessage(visits: List<Visit>, filter: VisitFilter, includeNotes: Boolean): String = buildString {
-    val references = visits.map { it.referencia.trim() }.distinctBy { it.normalizedForSearch() }
-    val reference = references.singleOrNull() ?: filter.referencia.trim()
+/**
+ * Relatório das visitas em texto, da mais antiga para a mais recente. Sem filtro por referência, as
+ * visitas vêm agrupadas pela referência; a que tem mais de uma aparece em cada grupo.
+ */
+fun visitsMessage(visits: List<Visit>, filter: VisitFilter, includeNotes: Boolean): String {
+    val sorted = visits.sortedWith(compareBy({ it.data }, { it.inicio }))
+    val terms = splitReferences(filter.referencia)
+    return if (terms.isEmpty()) groupedByReference(sorted, includeNotes) else filteredByReference(sorted, terms, includeNotes)
+}
 
+private fun groupedByReference(visits: List<Visit>, includeNotes: Boolean): String {
+    fun lines(group: List<Visit>) = group.map { visit ->
+        // A observação fica na mesma linha, então as quebras de linha dela viram espaço
+        val note = visit.observacao.trim().replace(Regex("\\s*\\n\\s*"), " ").takeIf { includeNotes && it.isNotEmpty() }
+        listOfNotNull(formatDate(visit.data), formatTime(visit.inicio), note).joinToString(", ")
+    }
+    val named = knownReferences(visits).flatMap { reference ->
+        val key = reference.normalizedForSearch()
+        listOf(reference) + lines(visits.filter { visit -> visit.referencias.any { it.normalizedForSearch() == key } })
+    }
+    val unnamed = visits.filter { it.referencias.isEmpty() }
+    return (named + if (unnamed.isEmpty()) emptyList() else listOf("Sem referência") + lines(unnamed)).joinToString("\n")
+}
+
+private fun filteredByReference(visits: List<Visit>, terms: List<String>, includeNotes: Boolean): String = buildString {
+    val matched = knownReferences(visits).filter { reference -> terms.any(reference::matchesTerm) }
     appendLine("Treino com ${plural(visits.size, "visita", "visitas")}")
-    if (reference.isNotEmpty()) appendLine("Referência: $reference")
-    visits.sortedWith(compareBy({ it.data }, { it.inicio })).forEach { visit ->
+    appendLine("Referência: ${if (matched.size == terms.size) matched.joinToString(", ") else terms.joinToString(", ")}")
+    visits.forEach { visit ->
         append("Data ${formatDate(visit.data)}, início ${formatTime(visit.inicio)}")
-        // Com referências diferentes na mesma mensagem, cada visita diz a sua
-        if (references.size > 1 && visit.referencia.isNotBlank()) append(" (${visit.referencia.trim()})")
+        // Quando o filtro encontra pessoas diferentes, cada visita diz a sua
+        if (matched.size > terms.size) append(" (${visit.referencias.joinToString(", ")})")
         appendLine()
         if (includeNotes && visit.observacao.isNotBlank()) appendLine(visit.observacao.trim())
     }

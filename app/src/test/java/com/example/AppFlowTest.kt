@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -196,7 +197,8 @@ class AppFlowTest {
 
         rule.onNodeWithTag("exercise_card_ex-supino-reto").assertDoesNotExist()
         tap("tab_treinos")
-        rule.onNodeWithText("Rosca Direta com Barra W").assertIsDisplayed()
+        // No lugar do supino no treino A, além da que o treino B já tinha
+        rule.onAllNodesWithText("Rosca Direta com Barra W").assertCountEquals(2)
     }
 
     @Test
@@ -252,6 +254,38 @@ class AppFlowTest {
         val text = sharedText()
         assertTrue(text.contains("João"))
         assertFalse(text.contains("Maria") || text.contains("Segredo"))
+    }
+
+    @Test
+    fun choosesKnownReferencesWhenRegisteringAVisit() {
+        rule.runOnUiThread {
+            viewModel.repository.saveVisit(Visit(data = "2020-01-10", inicio = 600, referencia = "Maria, perna"))
+            viewModel.setTab(BottomTab.VISITAS)
+        }
+        tap("fab_add_visit")
+        rule.onNodeWithTag("reference_options").assertDoesNotExist()
+        rule.onNodeWithTag("input_visit_reference").performTextInput("mar")
+        rule.onNodeWithText("Maria").performClick()
+        rule.onNodeWithText("perna").performClick()
+        rule.onNodeWithTag("input_visit_reference").performTextInput("novo")
+        tap("btn_save_visit")
+        assertEquals("Maria, perna, novo", viewModel.repository.visits.value.first().referencia)
+    }
+
+    @Test
+    fun switchesAMachineToUnitsDuringTheWorkout() {
+        tap("btn_start_workout_treino-a-peito-triceps")
+        tap("btn_unit_0")
+        tap("unidade_0_unidades")
+        rule.onNodeWithTag("unidade_0_estimativa").performTextInput("2")
+        rule.onNodeWithText("50 un. ≈ 100 kg").assertIsDisplayed()
+        tap("btn_add_set_0")
+        rule.onNodeWithTag("input_log_carga_0-4").assertTextEquals("50")
+        tap("btn_finish_active")
+        tap("btn_confirm_finish")
+        rule.onNodeWithText("(estimado)", substring = true).assertIsDisplayed()
+        tap("btn_close_progress")
+        rule.onNodeWithText("50 un.").assertIsDisplayed()
     }
 
     @Test

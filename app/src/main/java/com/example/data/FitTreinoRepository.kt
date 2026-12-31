@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.ActiveWorkout
 import com.example.model.Exercise
+import com.example.model.LoadUnit
 import com.example.model.FullBackupPackage
 import com.example.model.Visit
 import com.example.model.Workout
@@ -200,7 +201,7 @@ class FitTreinoRepository(context: Context) {
             val updatedRefs = workout.exercicios.map { ref ->
                 if (ref.exercicioId == oldExerciseId) {
                     // O peso e as anotações eram do exercício antigo e não servem para o novo
-                    ref.copy(exercicioId = newExerciseId, carga = null, observacoes = null)
+                    ref.copy(exercicioId = newExerciseId, carga = null, observacoes = null, unidade = LoadUnit())
                 } else {
                     ref
                 }

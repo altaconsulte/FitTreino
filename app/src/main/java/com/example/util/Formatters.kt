@@ -1,5 +1,6 @@
 package com.example.util
 
+import com.example.model.LoadUnit
 import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -10,7 +11,7 @@ object Limits {
     val REPETICOES = 1..9999
     val DESCANSO_SEGUNDOS = 0..3600
     const val CARGA_MAX = 5000.0
-    const val REFERENCIA_CHARS = 60
+    const val REFERENCIA_CHARS = 200
     const val OBSERVACAO_CHARS = 1000
     const val MENSAGEM_CHARS = 60_000 // o WhatsApp corta por volta de 65 mil
 }
@@ -31,8 +32,17 @@ fun parseCarga(text: String): Double? =
 fun Double?.sanitizeCarga(): Double? =
     this?.takeIf { it.isFinite() && it >= 0 }?.coerceAtMost(Limits.CARGA_MAX)
 
-fun cargaLabel(carga: Double?): String =
-    if (carga != null && carga > 0) "${carga.formatCarga()} kg" else "Livre"
+fun cargaLabel(carga: Double?, unidade: LoadUnit = LoadUnit()): String =
+    if (carga != null && carga > 0) "${carga.formatCarga()} ${unidade.symbol}" else "Livre"
+
+/** "≈ 25 kg", ou null se o peso já está em quilos ou não há estimativa. */
+fun estimatedKgLabel(carga: Double?, unidade: LoadUnit): String? =
+    carga?.takeIf { it > 0 && unidade.emUnidades }?.let(unidade::toKg)?.let { "≈ ${it.formatCarga()} kg" }
+
+/** 4870.0 -> "4.870" */
+fun wholeNumber(value: Double): String = String.format(PT_BR, "%,.0f", value)
+
+private val PT_BR = Locale.forLanguageTag("pt-BR")
 
 fun plural(count: Int, singular: String, plural: String): String =
     "$count ${if (count == 1) singular else plural}"

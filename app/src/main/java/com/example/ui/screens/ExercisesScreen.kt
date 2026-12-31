@@ -45,6 +45,7 @@ import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
 import com.example.ui.components.SecondaryButton
 import com.example.ui.icons.AppIcons
+import com.example.ui.theme.cardBorder
 import com.example.util.plural
 
 fun Exercise.shortSummary(): String = 
@@ -89,7 +90,7 @@ fun ExercisesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(exercises, key = { it.id }) { exercise ->
@@ -246,6 +247,7 @@ fun ExerciseCard(
         onClick = onEdit,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
+        border = cardBorder(),
         modifier = modifier
             .fillMaxWidth()
             .testTag("exercise_card_${exercise.id}")

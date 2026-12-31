@@ -14,6 +14,7 @@ import com.example.model.ActiveWorkout
 import com.example.model.Exercise
 import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
+import com.example.model.LoadUnit
 import com.example.model.MuscleGroup
 import com.example.model.SetDraft
 import com.example.model.SetLog
@@ -30,11 +31,16 @@ import com.example.ui.theme.ThemeMode
 import com.example.util.ProgressMetric
 import com.example.util.QrCodeHelper
 import com.example.util.ReportPeriod
+import com.example.util.completeReference
 import com.example.util.formatCarga
+import com.example.util.knownReferences
+import com.example.util.label
 import com.example.util.matching
 import com.example.util.normalizedForSearch
 import com.example.util.parseCarga
 import com.example.util.progressOf
+import com.example.util.referenceSuggestions
+import com.example.util.setsWithoutKg
 import com.example.util.toMessage
 import com.example.util.trainingReport
 import com.example.util.valueOf
@@ -302,9 +308,104 @@ class StabilityTest {
         )
         assertFalse(visitsMessage(two, filter, includeNotes = false).contains("Aumentou"))
 
-        val mixed = visitsMessage(two + Visit("c", "2026-12-09", 600, referencia = "Maria"), VisitFilter(), includeNotes = false)
-        assertFalse(mixed.contains("Referência:"))
-        assertTrue(mixed.contains("Data 09/12/2026, início 10:00 (Maria)"))
+        // O filtro encontra pessoas diferentes: cada visita diz a sua
+        val mixed = visitsMessage(two + Visit("c", "2026-12-09", 600, referencia = "Joana, perna"), VisitFilter("jo"), includeNotes = false)
+        assertTrue(mixed, "Referência: jo\n" in mixed && "Data 09/12/2026, início 10:00 (Joana, perna)" in mixed)
+    }
+
+    @Test
+    fun visitsWithoutReferenceFilterAreGroupedAlphabetically() {
+        val all = listOf(
+            Visit("1", "2026-12-08", 1110, referencia = "joão"),
+            Visit("2", "2026-12-01", 1080, 1155, "João, Perna", "Aumentou\n a carga"),
+            Visit("3", "2026-12-02", 480, referencia = "Ágata"),
+            Visit("4", "2026-12-03", 540, observacao = "Avulso")
+        )
+        // Só o intervalo de datas não conta como filtro de referência
+        assertEquals(
+            """
+            Ágata
+            02/12/2026, 08:00
+            João
+            01/12/2026, 18:00, Aumentou a carga
+            08/12/2026, 18:30
+            Perna
+            01/12/2026, 18:00, Aumentou a carga
+            Sem referência
+            03/12/2026, 09:00, Avulso
+            """.trimIndent(),
+            visitsMessage(all, VisitFilter(de = "2026-12-01", ate = "2026-12-31"), includeNotes = true)
+        )
+        assertFalse(visitsMessage(all, VisitFilter(), includeNotes = false).contains("Aumentou"))
+    }
+
+    @Test
+    fun referencesAreSuggestedAndCompleted() {
+        val known = knownReferences(listOf("Maria", "João, perna", "joao", "Ana Maria").mapIndexed { i, r -> Visit("$i", "2026-12-01", i, referencia = r) })
+        assertEquals(listOf("Ana Maria", "João", "Maria", "perna"), known)
+        assertEquals(known, referenceSuggestions(known, ""))
+        assertEquals(listOf("Maria", "Ana Maria"), referenceSuggestions(known, "mar"))
+        assertEquals(listOf("Ana Maria", "Maria", "perna"), referenceSuggestions(known, "joao, "))
+        assertEquals("João, ", completeReference("jo", "João"))
+        assertEquals("João, perna, ", completeReference("João, p", "perna"))
+        assertTrue(VisitFilter("perna, joao").matches(Visit("x", "2026-12-01", 0, referencia = "João, Perna")))
+        assertFalse(VisitFilter("perna, ana").matches(Visit("x", "2026-12-01", 0, referencia = "João, Perna")))
+    }
+
+    // --- Peso em unidades da máquina ---
+
+    private val sets = listOf(SetLog(10, 5.0), SetLog(8, 6.0))
+
+    @Test
+    fun unitsOnlyCountAsKilosWhenThereIsAnEstimate() {
+        val unknown = ExerciseLog("a", "A", sets, LoadUnit(true))
+        assertNull(unknown.valueOf(ProgressMetric.CARGA))
+        assertNull(unknown.valueOf(ProgressMetric.UM_RM))
+        assertNull(unknown.valueOf(ProgressMetric.VOLUME))
+        assertEquals(6.0, unknown.valueOf(ProgressMetric.UNIDADES)!!, 0.0)
+        assertEquals("10×5 un., 8×6 un.", unknown.label())
+        assertEquals(2, unknown.setsWithoutKg())
+
+        val estimated = unknown.copy(unidade = LoadUnit(true, 7.5))
+        assertEquals(45.0, estimated.valueOf(ProgressMetric.CARGA)!!, 0.001)
+        assertEquals(98 * 7.5, estimated.valueOf(ProgressMetric.VOLUME)!!, 0.001)
+        assertEquals("10×5 un., 8×6 un. (1 un. ≈ 7,5 kg)", estimated.label())
+        assertEquals(0, estimated.setsWithoutKg())
+        assertNull(estimated.copy(unidade = LoadUnit()).valueOf(ProgressMetric.UNIDADES))
+    }
+
+    @Test
+    fun reportKeepsUnitsApartFromKilos() {
+        fun day(id: String, load: Double) = session(id, "2026-12-0$id").copy(
+            exercicios = listOf(
+                ExerciseLog("a", "Máquina", listOf(SetLog(10, load)), LoadUnit(true)),
+                ExerciseLog("b", "Barra", listOf(SetLog(10, 50.0)))
+            )
+        )
+        val report = trainingReport(listOf(day("1", 5.0), day("2", 6.0)))!!
+        assertEquals("5 → 6 un.", report.evolution.first { it.nome == "Máquina" }.valueLabel)
+        assertEquals(1000.0, report.volume, 0.0)
+        assertEquals(2, report.setsWithoutKg)
+    }
+
+    @Test
+    fun chosenUnitIsKeptInThePlanInTheHistoryAndInTheFiles() {
+        val vm = FitTreinoViewModel(app)
+        val unit = LoadUnit(true, 5.0)
+        vm.startWorkout(vm.repository.workouts.value.first())
+        // Trocar a unidade sem mudar os números também vale para o próximo treino
+        vm.updateActiveExercise(0) { it.copy(unidade = unit) }
+        assertEquals(unit, FitTreinoRepository(app).activeWorkout.value!!.exercicios[0].unidade)
+        vm.finishActiveWorkout()
+
+        val reopened = FitTreinoRepository(app)
+        val workout = reopened.workouts.value.first()
+        assertEquals(unit, workout.exercicios[0].unidade)
+        assertEquals("8-10", workout.exercicios[0].repeticoes)
+        assertEquals(LoadUnit(), workout.exercicios[1].unidade)
+        assertEquals(unit, reopened.sessions.value.single().exercicios[0].unidade)
+        val code = JsonSerialization.sharePackageToBase64(reopened.createSharePackage(workout.id)!!)
+        assertEquals(workout, JsonSerialization.parseSharePackage(code).getOrThrow().treino)
     }
 
     @Test

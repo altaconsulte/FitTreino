@@ -57,6 +57,7 @@ import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.LineChart
 import com.example.ui.components.SelectField
 import com.example.ui.components.ShareReportDialog
+import com.example.ui.theme.cardBorder
 import com.example.util.ProgressMetric
 import com.example.util.ProgressPoint
 import com.example.util.formatCarga
@@ -65,11 +66,16 @@ import com.example.util.formatDateWithWeekday
 import com.example.util.formatTime
 import com.example.util.isoToUtcMillis
 import com.example.util.label
+import com.example.util.plural
 import com.example.util.progressOf
+import com.example.util.setsWithoutKg
 import com.example.util.shareImage
 import com.example.util.shareText
 import com.example.util.toMessage
 import com.example.util.trainingReport
+import com.example.util.valueOf
+import com.example.util.volume
+import com.example.util.wholeNumber
 import com.example.util.writeImage
 import java.util.Locale
 import kotlin.math.abs
@@ -85,6 +91,7 @@ private fun ProgressMetric.format(value: Double): String =
 private val ProgressMetric.explanation: String
     get() = when (this) {
         ProgressMetric.CARGA -> "O maior peso usado em cada treino."
+        ProgressMetric.UNIDADES -> "O maior número de unidades da máquina usado em cada treino."
         ProgressMetric.UM_RM -> "Peso máximo estimado para uma única repetição, a partir de séries de até 12. É só uma estimativa."
         ProgressMetric.VOLUME -> "Soma de repetições × peso de todas as séries do treino."
         ProgressMetric.REPETICOES -> "O maior número de repetições em uma série."
@@ -336,6 +343,17 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
     }
 }
 
+/** "Total: 4.870 kg", dizendo quando é estimado e o que ficou de fora por estar em unidades. */
+private fun WorkoutSession.weightSummary(): String? {
+    val total = volume()
+    val missing = setsWithoutKg()
+    val estimated = exercicios.any { it.unidade.emUnidades && it.valueOf(ProgressMetric.VOLUME) != null }
+    return listOfNotNull(
+        if (total > 0) "Total: ${wholeNumber(total)} kg" + (if (estimated) " (estimado)" else "") else null,
+        if (missing > 0) plural(missing, "série em unidades, sem kg", "séries em unidades, sem kg") else null
+    ).joinToString(" · ").ifEmpty { null }
+}
+
 @Composable
 private fun SessionCard(
     session: WorkoutSession,
@@ -345,6 +363,7 @@ private fun SessionCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = cardBorder(),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("session_card_${session.id}")
@@ -363,6 +382,13 @@ private fun SessionCard(
                     )
                 }
                 DeleteSessionButton(session, "btn_delete_history_${session.id}", onDelete)
+            }
+            session.weightSummary()?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                )
             }
             session.exercicios.forEach { log ->
                 Column(
@@ -405,6 +431,7 @@ private fun ProgressCard(points: List<ProgressPoint>, metric: ProgressMetric) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = cardBorder(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -447,7 +474,11 @@ private fun ProgressCard(points: List<ProgressPoint>, metric: ProgressMetric) {
                     .testTag("progress_chart")
             )
             Text(
-                text = metric.explanation,
+                text = metric.explanation + if (metric.unit == "kg" && points.any { it.log.unidade.emUnidades }) {
+                    " Inclui quilos estimados a partir das unidades da máquina."
+                } else {
+                    ""
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)

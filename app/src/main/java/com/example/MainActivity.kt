@@ -10,10 +10,17 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,12 +29,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.example.ui.BottomTab
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.FitBottomBar
-import com.example.ui.components.FitFab
 import com.example.ui.components.FitTopAppBar
 import com.example.ui.components.SettingsBackupDialog
+import com.example.ui.icons.AppIcons
 import com.example.ui.screens.ActiveWorkoutScreen
 import com.example.ui.screens.ExerciseEditorScreen
 import com.example.ui.screens.ExercisesScreen
@@ -41,6 +50,7 @@ import com.example.ui.screens.WorkoutViewScreen
 import com.example.ui.screens.WorkoutsScreen
 import com.example.ui.theme.FitTreinoTheme
 import com.example.ui.theme.isDark
+import com.example.ui.theme.isNarrow
 import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
@@ -80,11 +90,9 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val showActiveWorkout by viewModel.showActiveWorkout.collectAsState()
     val activeWorkout by viewModel.repository.activeWorkout.collectAsState()
     val showProgress by viewModel.showProgress.collectAsState()
-    val visits by viewModel.repository.visits.collectAsState()
     val showReplacePicker by viewModel.showReplaceExercisePicker.collectAsState()
     val pendingDelete by viewModel.exercisePendingDelete.collectAsState()
     val exercises by viewModel.repository.exercises.collectAsState()
-    val workouts by viewModel.repository.workouts.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val tabStateHolder = rememberSaveableStateHolder()
@@ -137,7 +145,27 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             topBar = {
                 FitTopAppBar(
                     currentTitle = currentTab.title,
-                    onOpenSettings = { viewModel.openSettings() }
+                    onOpenSettings = { viewModel.openSettings() },
+                    screenActions = {
+                        when (currentTab) {
+                            BottomTab.EXERCICIOS -> AddAction("Criar exercício", "fab_add_exercise") { viewModel.openCreateExercise() }
+                            BottomTab.TREINOS -> {
+                                AddAction("Criar treino", "fab_add_workout") { viewModel.openCreateWorkout() }
+                                TextButton(onClick = { viewModel.openProgress() }, modifier = Modifier.testTag("btn_open_progress")) {
+                                    if (!isNarrow()) {
+                                        Icon(
+                                            AppIcons.ShowChart,
+                                            contentDescription = null,
+                                            modifier = Modifier.padding(end = 6.dp).size(20.dp)
+                                        )
+                                    }
+                                    Text("Histórico", maxLines = 1, softWrap = false)
+                                }
+                            }
+                            BottomTab.VISITAS -> AddAction("Registrar visita", "fab_add_visit") { viewModel.openCreateVisit() }
+                            BottomTab.COMPARTILHAR -> Unit
+                        }
+                    }
                 )
             },
             bottomBar = {
@@ -145,19 +173,6 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
                     currentTab = currentTab,
                     onTabSelected = { viewModel.setTab(it) }
                 )
-            },
-            // No slot do Scaffold, os avisos aparecem acima do botão em vez de cobri-lo
-            floatingActionButton = {
-                when (currentTab) {
-                    BottomTab.EXERCICIOS -> FitFab("Criar exercício", "fab_add_exercise") { viewModel.openCreateExercise() }
-                    BottomTab.TREINOS -> if (workouts.isNotEmpty()) {
-                        FitFab("Criar treino", "fab_add_workout") { viewModel.openCreateWorkout() }
-                    }
-                    BottomTab.VISITAS -> if (visits.isNotEmpty()) {
-                        FitFab("Registrar visita", "fab_add_visit") { viewModel.openCreateVisit() }
-                    }
-                    BottomTab.COMPARTILHAR -> Unit
-                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             modifier = Modifier.fillMaxSize()
@@ -185,5 +200,12 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             viewModel = viewModel,
             onDismiss = { viewModel.dismissSettings() }
         )
+    }
+}
+
+@Composable
+private fun AddAction(description: String, testTag: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag(testTag)) {
+        Icon(Icons.Default.Add, contentDescription = description)
     }
 }

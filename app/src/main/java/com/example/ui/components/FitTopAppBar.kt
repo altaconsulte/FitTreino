@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 fun FitTopAppBar(
     currentTitle: String,
     onOpenSettings: () -> Unit,
+    screenActions: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     TopAppBar(
@@ -31,14 +32,14 @@ fun FitTopAppBar(
             )
         },
         actions = {
+            screenActions()
             IconButton(
                 onClick = onOpenSettings,
                 modifier = Modifier.testTag("btn_top_settings")
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Configurações e backup",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    contentDescription = "Configurações e backup"
                 )
             }
         },

@@ -52,6 +52,7 @@ import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
 import com.example.ui.icons.AppIcons
+import com.example.ui.theme.cardBorder
 import com.example.util.Limits
 import com.example.util.formatDateWithWeekday
 import com.example.util.formatDuration
@@ -92,7 +93,7 @@ fun VisitsScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxSize()
@@ -211,6 +212,7 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
         onClick = onEdit,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = cardBorder(),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("visit_card_${visit.id}")

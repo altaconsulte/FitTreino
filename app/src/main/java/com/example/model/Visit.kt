@@ -1,6 +1,7 @@
 package com.example.model
 
-import com.example.util.normalizedForSearch
+import com.example.util.matchesTerm
+import com.example.util.splitReferences
 import java.util.UUID
 
 /** Uma ida à academia. */
@@ -12,6 +13,9 @@ data class Visit(
     val referencia: String = "",
     val observacao: String = ""
 ) {
+    /** Uma visita pode ter várias referências, separadas por vírgula. */
+    val referencias: List<String> get() = splitReferences(referencia)
+
     val duracao: Int? get() = fim?.let { it - inicio }
 }
 
@@ -26,5 +30,5 @@ data class VisitFilter(
     fun matches(visit: Visit): Boolean =
         (de == null || visit.data >= de) &&
             (ate == null || visit.data <= ate) &&
-            visit.referencia.normalizedForSearch().contains(referencia.normalizedForSearch())
+            splitReferences(referencia).all { term -> visit.referencias.any { it.matchesTerm(term) } }
 }
