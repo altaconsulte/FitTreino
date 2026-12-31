@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A arte ocupa os 108dp: a máscara do launcher corta os cantos brancos do arquivo original -->
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:gravity="fill"
-    android:src="@drawable/fittreino_icon_1792846270465" />
+<!-- Halter sublinhado a lápis vermelho -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#C6CEDF"
+        android:pathData="M27.5,40h2a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-2a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2z M78.5,40h2a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-2a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2z M42,46.5h24v7h-24z" />
+    <path
+        android:fillColor="#FBFCFE"
+        android:pathData="M35.5,34h4.0a2.5,2.5 0,0 1,2.5 2.5v27.0a2.5,2.5 0,0 1,-2.5 2.5h-4.0a2.5,2.5 0,0 1,-2.5 -2.5v-27.0a2.5,2.5 0,0 1,2.5 -2.5z M68.5,34h4.0a2.5,2.5 0,0 1,2.5 2.5v27.0a2.5,2.5 0,0 1,-2.5 2.5h-4.0a2.5,2.5 0,0 1,-2.5 -2.5v-27.0a2.5,2.5 0,0 1,2.5 -2.5z" />
+    <path
+        android:pathData="M34,76.5C46,75.6 60,74 74,71.5"
+        android:strokeWidth="3.6"
+        android:strokeColor="#FF6B5E"
+        android:strokeLineCap="round" />
+</vector>
