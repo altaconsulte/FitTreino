@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Fundo da janela antes do primeiro quadro; igual a LightBackground / DarkBackground -->
-    <color name="window_background">#FFF4F6F6</color>
+    <color name="window_background">#FFFBFCFE</color>
 </resources>

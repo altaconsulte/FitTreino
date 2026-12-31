@@ -1,22 +1,22 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
@@ -42,9 +43,8 @@ import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SecondaryButton
 import com.example.ui.icons.AppIcons
+import com.example.util.cargaLabel
 import com.example.util.plural
-
-private const val PREVIEW_COUNT = 3
 
 @Composable
 fun WorkoutsScreen(
@@ -59,16 +59,6 @@ fun WorkoutsScreen(
     var pendingStart by remember { mutableStateOf<Workout?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Fora da lista, para continuar visível ao rolar e mesmo sem nenhum treino
-        SecondaryButton(
-            text = "Histórico e evolução",
-            icon = AppIcons.ShowChart,
-            onClick = { viewModel.openProgress() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
-                .testTag("btn_open_progress")
-        )
         if (workouts.isEmpty()) {
             EmptyState(
                 icon = AppIcons.ListAlt,
@@ -86,8 +76,8 @@ fun WorkoutsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(workouts, key = { it.id }) { workout ->
                     WorkoutCard(
@@ -159,36 +149,25 @@ fun WorkoutCard(
         workout.exercicios.map { it to exerciseMap[it.exercicioId] }
     }
     val summary = remember(items) {
-        val groups = items.mapNotNull { it.second?.grupoMuscular?.displayName }.distinct()
-        val totalSets = items.sumOf { it.first.series }
-        listOfNotNull(
+        listOf(
             plural(items.size, "exercício", "exercícios"),
-            plural(totalSets, "série", "séries"),
-            groups.take(3).joinToString(", ").ifEmpty { null }
+            plural(items.sumOf { it.first.series }, "série", "séries")
         ).joinToString(" · ")
     }
+    val ink = MaterialTheme.colorScheme.primary
 
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, ink),
         modifier = modifier
             .fillMaxWidth()
             .testTag("workout_card_${workout.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = workout.nome, style = MaterialTheme.typography.titleLarge)
-                    if (workout.descricao.isNotBlank()) {
-                        Text(
-                            text = workout.descricao,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
@@ -206,59 +185,50 @@ fun WorkoutCard(
                     modifier = Modifier.testTag("btn_menu_workout_${workout.id}")
                 )
             }
+            HorizontalDivider(thickness = 1.5.dp, color = ink)
 
-            if (items.isNotEmpty()) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.padding(top = 8.dp)
+            items.forEach { (ref, exercise) ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
-                    items.take(PREVIEW_COUNT).forEach { (ref, exercise) ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = exercise?.nome ?: "Exercício indisponível",
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${ref.series} × ${ref.repeticoes}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (items.size > PREVIEW_COUNT) {
-                        Text(
-                            text = "e mais ${items.size - PREVIEW_COUNT}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = exercise?.nome ?: "Exercício indisponível",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(text = "${ref.series} × ${ref.repeticoes}", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = cargaLabel(ref.carga, ref.unidade),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.widthIn(min = 50.dp)
+                    )
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                SecondaryButton(
-                    text = "Ver",
-                    icon = AppIcons.Visibility,
-                    enabled = items.isNotEmpty(),
-                    onClick = onView,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("btn_view_workout_${workout.id}")
-                )
                 PrimaryButton(
                     text = if (inProgress) "Continuar" else "Iniciar",
-                    icon = Icons.Default.PlayArrow,
                     enabled = items.any { it.second != null },
                     onClick = onStart,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("btn_start_workout_${workout.id}")
+                )
+                SecondaryButton(
+                    text = "Ver",
+                    enabled = items.isNotEmpty(),
+                    onClick = onView,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("btn_view_workout_${workout.id}")
                 )
             }
         }

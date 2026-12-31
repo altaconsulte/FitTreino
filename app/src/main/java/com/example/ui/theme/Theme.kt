@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -7,6 +8,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
 enum class ThemeMode {
@@ -34,8 +36,8 @@ private val DarkColorScheme = darkColorScheme(
     onSecondary = DarkBackground,
     secondaryContainer = DarkAccentSoft,
     onSecondaryContainer = DarkOnAccentSoft,
-    tertiary = DarkAccent,
-    onTertiary = DarkOnAccent,
+    tertiary = DarkPencil,
+    onTertiary = DarkOnError,
     tertiaryContainer = DarkAccentSoft,
     onTertiaryContainer = DarkOnAccentSoft,
     background = DarkBackground,
@@ -72,8 +74,8 @@ private val LightColorScheme = lightColorScheme(
     onSecondary = LightSurface,
     secondaryContainer = LightAccentSoft,
     onSecondaryContainer = LightOnAccentSoft,
-    tertiary = LightAccent,
-    onTertiary = LightOnAccent,
+    tertiary = LightPencil,
+    onTertiary = LightOnError,
     tertiaryContainer = LightAccentSoft,
     onTertiaryContainer = LightOnAccentSoft,
     background = LightBackground,
@@ -101,12 +103,20 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(4.dp),
+    extraLarge = RoundedCornerShape(8.dp)
 )
+
+/** Tela estreita ou letra grande do sistema: o que ficaria lado a lado não cabe. */
+@Composable
+fun isNarrow(): Boolean = LocalConfiguration.current.let { it.screenWidthDp / it.fontScale < 340 }
+
+/** Contorno dos cartões: o fundo deles é o mesmo da tela, como em papel. */
+@Composable
+fun cardBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 fun FitTreinoTheme(

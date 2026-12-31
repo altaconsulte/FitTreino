@@ -11,7 +11,8 @@ data class SetLog(val repeticoes: Int? = null, val carga: Double? = null) {
 data class ExerciseLog(
     val exercicioId: String,
     val nome: String,
-    val series: List<SetLog>
+    val series: List<SetLog>,
+    val unidade: LoadUnit = LoadUnit()
 )
 
 /** Um treino concluído. */

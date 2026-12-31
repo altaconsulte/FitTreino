@@ -46,9 +46,12 @@ data class TrainingReport(
     val period: String = listOf(sessions.first().data, sessions.last().data).distinct().joinToString(" a ", transform = ::formatDate)
     val setCount: Int = sessions.sumOf { it.setCount() }
     val volume: Double = sessions.sumOf { it.volume() }
+    val setsWithoutKg: Int = sessions.sumOf { it.setsWithoutKg() }
 }
 
 fun WorkoutSession.setCount(): Int = exercicios.sumOf { it.series.size }
+
+fun WorkoutSession.setsWithoutKg(): Int = exercicios.sumOf { it.setsWithoutKg() }
 
 fun WorkoutSession.volume(): Double = exercicios.sumOf { it.valueOf(ProgressMetric.VOLUME) ?: 0.0 }
 
@@ -67,12 +70,12 @@ fun trainingReport(
     val evolution = renamed.flatMap(WorkoutSession::exercicios)
         .distinctBy(ExerciseLog::exercicioId)
         .mapNotNull { log ->
-            // Exercício sem peso evolui em repetições
-            listOf(ProgressMetric.CARGA, ProgressMetric.REPETICOES).firstNotNullOfOrNull { metric ->
-                progressOf(renamed, log.exercicioId, metric)
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { points -> ExerciseEvolution(log.nome, metric, points.map { it.value }) }
-            }
+            // Quilos, ou unidades se houver mais treinos com elas. Exercício sem peso evolui em repetições
+            fun evolution(metric: ProgressMetric) = progressOf(renamed, log.exercicioId, metric)
+                .takeIf { it.isNotEmpty() }
+                ?.let { points -> ExerciseEvolution(log.nome, metric, points.map { it.value }) }
+            listOf(ProgressMetric.CARGA, ProgressMetric.UNIDADES).mapNotNull(::evolution).maxByOrNull { it.values.size }
+                ?: evolution(ProgressMetric.REPETICOES)
         }
         .sortedWith(compareByDescending<ExerciseEvolution> { it.values.size }.thenBy { it.nome.lowercase() })
     return TrainingReport(treino ?: renamed.map { it.treinoNome }.distinct().singleOrNull(), renamed, evolution)

@@ -14,7 +14,6 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.FileProvider
 import java.io.File
-import java.util.Locale
 
 /** A4 em pé a 150 pontos por polegada: nítido impresso e leve para enviar. */
 const val REPORT_WIDTH = 1240
@@ -27,14 +26,10 @@ private const val SESSION_ROW = 42f
 private const val SECTION_TITLE = 74f
 
 // Sempre claro, como papel, mesmo com o app no tema escuro
-private val Ink = Color.rgb(0x12, 0x18, 0x1B)
-private val Muted = Color.rgb(0x58, 0x64, 0x6A)
-private val Hairline = Color.rgb(0xDF, 0xE4, 0xE6)
-private val Accent = Color.rgb(0x00, 0x6A, 0x73)
-
-private val PtBr = Locale.forLanguageTag("pt-BR")
-
-private fun wholeNumber(value: Double) = String.format(PtBr, "%,.0f", value)
+private val Ink = Color.rgb(0x1E, 0x2B, 0x4F)
+private val Muted = Color.rgb(0x54, 0x61, 0x7F)
+private val Hairline = Color.rgb(0xC9, 0xD3, 0xE8)
+private val Accent = Color.rgb(0xC0, 0x2A, 0x23)
 
 private class ReportPage(private val canvas: Canvas) {
     private val regular = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -102,8 +97,13 @@ fun TrainingReport.toImage(): Bitmap {
         page.text(label, x, 364f, 24f, color = Muted, maxWidth = 340f)
     }
 
+    if (setsWithoutKg > 0) {
+        val note = plural(setsWithoutKg, "série em unidades, sem estimativa em kg, ficou", "séries em unidades, sem estimativa em kg, ficaram")
+        page.text("$note fora do peso total.", MARGIN, 400f, 22f, color = Muted)
+    }
+
     // As duas partes dividem o espaço; a que precisar de menos cede à outra
-    val top = 400f
+    val top = 408f
     val bottom = REPORT_HEIGHT - 110f
     val rowsSpace = bottom - top - 2 * SECTION_TITLE - 2 * SESSION_ROW
     val sessionsNeed = sessions.size * SESSION_ROW

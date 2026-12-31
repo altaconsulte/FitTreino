@@ -40,8 +40,10 @@ import com.example.model.WorkoutExerciseRef
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.CompactField
 import com.example.ui.components.EditorScaffold
+import com.example.ui.components.LoadUnitPanel
 import com.example.ui.components.PrimaryButton
 import com.example.ui.icons.AppIcons
+import com.example.ui.theme.cardBorder
 import com.example.util.Limits
 import com.example.util.formatCarga
 import com.example.util.parseCarga
@@ -184,6 +186,7 @@ fun WorkoutRefEditorItem(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
+        border = cardBorder(),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp)) {
@@ -226,7 +229,7 @@ fun WorkoutRefEditorItem(
                     modifier = Modifier.weight(1.2f)
                 )
                 CompactField(
-                    label = "Peso (kg)",
+                    label = if (ref.unidade.emUnidades) "Unidades" else "Peso (kg)",
                     value = carga,
                     placeholder = "–",
                     onValueChange = { text ->
@@ -251,6 +254,13 @@ fun WorkoutRefEditorItem(
                     modifier = Modifier.weight(1.2f)
                 )
             }
+            LoadUnitPanel(
+                unit = ref.unidade,
+                carga = ref.carga,
+                onChange = { onUpdateRef(ref.copy(unidade = it)) },
+                testTag = "ref_unidade_$index",
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }

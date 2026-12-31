@@ -6,6 +6,7 @@ import com.example.model.ActiveWorkout
 import com.example.model.Exercise
 import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
+import com.example.model.LoadUnit
 import com.example.model.MuscleGroup
 import com.example.model.SetDraft
 import com.example.model.SetLog
@@ -81,8 +82,20 @@ object JsonSerialization {
             put("cargaOverride", ref.carga ?: JSONObject.NULL)
             put("descansoOverride", ref.descansoSegundos)
             put("observacoesOverride", ref.observacoes ?: JSONObject.NULL)
+            putUnit(ref.unidade)
         }
     }
+
+    // Só quando não é kg: versões antigas do app não conhecem estas chaves, e o QR Code fica menor
+    private fun JSONObject.putUnit(unit: LoadUnit): JSONObject = apply {
+        if (unit.emUnidades) {
+            put("pesoEmUnidades", true)
+            unit.kgPorUnidade?.let { put("kgPorUnidade", it) }
+        }
+    }
+
+    private fun JSONObject.unit(): LoadUnit =
+        if (optBoolean("pesoEmUnidades")) LoadUnit(true, cargaOrNull("kgPorUnidade")?.takeIf { it > 0 }) else LoadUnit()
 
     /**
      * @param legacyExercise exercício em JSON. Nas primeiras versões, séries, repetições, carga e
@@ -106,7 +119,8 @@ object JsonSerialization {
             descansoSegundos = source("descansoOverride", "descansoSegundos")
                 ?.let { (from, key) -> from.optInt(key, WorkoutExerciseRef.DEFAULT_DESCANSO).coerceIn(Limits.DESCANSO_SEGUNDOS) }
                 ?: WorkoutExerciseRef.DEFAULT_DESCANSO,
-            observacoes = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride")
+            observacoes = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride"),
+            unidade = json.unit()
         )
     }
 
@@ -159,6 +173,7 @@ object JsonSerialization {
             put("inicio", session.inicio)
             put("exercicios", JSONArray(session.exercicios.map { log ->
                 JSONObject()
+                    .putUnit(log.unidade)
                     .put("exercicioId", log.exercicioId)
                     .put("nome", log.nome)
                     .put("series", JSONArray(log.series.map { set ->
@@ -186,7 +201,8 @@ object JsonSerialization {
                             repeticoes = if (set.isNull("repeticoes")) null else set.optInt("repeticoes").takeIf { it in Limits.REPETICOES },
                             carga = set.cargaOrNull("carga")
                         )
-                    }.filterNot { it.isEmpty }
+                    }.filterNot { it.isEmpty },
+                    unidade = log.unit()
                 )
             }
         )
@@ -201,6 +217,7 @@ object JsonSerialization {
             put("inicio", active.inicio)
             put("exercicios", JSONArray(active.exercicios.map { exercise ->
                 JSONObject()
+                    .putUnit(exercise.unidade)
                     .put("exercicioId", exercise.exercicioId)
                     .put("nome", exercise.nome)
                     .put("planejado", setToJson(exercise.planned))
@@ -223,7 +240,8 @@ object JsonSerialization {
                     nome = exercise.getString("nome"),
                     planned = setFromJson(exercise.getJSONObject("planejado")),
                     sets = exercise.getJSONArray("series").objects().map(::setFromJson),
-                    skipped = exercise.getBoolean("pulado")
+                    skipped = exercise.getBoolean("pulado"),
+                    unidade = exercise.unit()
                 )
             }
         )

@@ -99,9 +99,9 @@ private class FigurePalette(val body: Color, val far: Color, val gear: Color, va
 @Composable
 private fun figurePalette(background: Color): FigurePalette =
     if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
-        FigurePalette(Color(0xFF2B373C), Color(0xFF93A1A7), Color(0xFFB9C4C8), Color(0xFF7F8D93), Color(0xFF00A3AE), background)
+        FigurePalette(Color(0xFF1E2B4F), Color(0xFF94A0BD), Color(0xFFC6CEDF), Color(0xFF7F8CAC), Color(0xFFD2342C), background)
     } else {
-        FigurePalette(Color(0xFFDDE4E7), Color(0xFF7D898F), Color(0xFF465157), Color(0xFF78858B), Color(0xFF1FB9C4), background)
+        FigurePalette(Color(0xFFE6ECFA), Color(0xFF8391B8), Color(0xFF45537A), Color(0xFF7685AB), Color(0xFFFF6B5E), background)
     }
 
 private fun DrawScope.drawFigure(shapes: List<FigureShape>, area: Rect, palette: FigurePalette) {
@@ -174,7 +174,7 @@ fun ExerciseThumbnail(
     openOnClick: Boolean = true
 ) {
     val figure = rememberFigure(exercise.id) ?: return
-    val background = MaterialTheme.colorScheme.surfaceVariant
+    val background = MaterialTheme.colorScheme.surface
     val palette = figurePalette(background)
     val shapes = figure.last()
     val area = remember(shapes) { personArea(shapes) }
@@ -231,7 +231,7 @@ fun ExerciseFigure(
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
