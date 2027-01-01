@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,15 +12,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +47,7 @@ import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SecondaryButton
+import com.example.ui.components.TopActions
 import com.example.ui.icons.AppIcons
 import com.example.util.cargaLabel
 import com.example.util.plural
@@ -57,27 +63,38 @@ fun WorkoutsScreen(
     val exerciseMap = remember(allExercises) { allExercises.associateBy { it.id } }
     val active by viewModel.repository.activeWorkout.collectAsState()
     var pendingStart by remember { mutableStateOf<Workout?>(null) }
+    var replacingIn by remember { mutableStateOf<Workout?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
+        TopActions(
+            primary = {
+                PrimaryButton(
+                    text = "Criar treino",
+                    icon = Icons.Default.Add,
+                    onClick = { viewModel.openCreateWorkout() },
+                    modifier = it.testTag("fab_add_workout")
+                )
+            },
+            secondary = {
+                SecondaryButton(
+                    text = "Histórico",
+                    icon = AppIcons.ShowChart,
+                    onClick = { viewModel.openProgress() },
+                    modifier = it.testTag("btn_open_progress")
+                )
+            }
+        )
         if (workouts.isEmpty()) {
             EmptyState(
                 icon = AppIcons.ListAlt,
                 title = "Nenhum treino ainda",
-                message = "Monte uma rotina com exercícios da sua biblioteca.",
-                action = {
-                    PrimaryButton(
-                        text = "Criar treino",
-                        icon = Icons.Default.Add,
-                        onClick = { viewModel.openCreateWorkout() },
-                        modifier = Modifier.testTag("btn_create_first_workout")
-                    )
-                }
+                message = "Toque em Criar treino e monte uma rotina com exercícios da sua biblioteca."
             )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(workouts, key = { it.id }) { workout ->
                     WorkoutCard(
@@ -93,6 +110,7 @@ fun WorkoutsScreen(
                         },
                         onView = { viewModel.openWorkoutView(workout) },
                         onEdit = { viewModel.openEditWorkout(workout) },
+                        onReplace = { replacingIn = workout },
                         onDuplicate = { viewModel.duplicateWorkout(workout) },
                         onDelete = { viewModel.initiateDeleteWorkout(workout) },
                         onShare = {
@@ -103,6 +121,17 @@ fun WorkoutsScreen(
                 }
             }
         }
+    }
+
+    replacingIn?.let { workout ->
+        ChooseExerciseDialog(
+            exercises = workout.exercicios.mapNotNull { exerciseMap[it.exercicioId] }.distinctBy { it.id },
+            onSelect = {
+                replacingIn = null
+                viewModel.openReplaceExercise(it)
+            },
+            onDismiss = { replacingIn = null }
+        )
     }
 
     pendingStart?.let { workout ->
@@ -139,6 +168,7 @@ fun WorkoutCard(
     onStart: () -> Unit,
     onView: () -> Unit,
     onEdit: () -> Unit,
+    onReplace: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onShare: () -> Unit,
@@ -165,7 +195,7 @@ fun WorkoutCard(
             .testTag("workout_card_${workout.id}")
     ) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp, top = 1.dp, bottom = 1.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = workout.nome, style = MaterialTheme.typography.titleLarge)
                     Text(
@@ -178,6 +208,7 @@ fun WorkoutCard(
                     contentDescription = "Opções de ${workout.nome}",
                     actions = listOf(
                         MenuAction("Editar", Icons.Outlined.Edit, "btn_edit_workout_${workout.id}", onClick = onEdit),
+                        MenuAction("Substituir exercício", AppIcons.Swap, "btn_replace_in_${workout.id}", onClick = onReplace),
                         MenuAction("Duplicar", AppIcons.ContentCopy, "btn_duplicate_workout_${workout.id}", onClick = onDuplicate),
                         MenuAction("Compartilhar", Icons.Outlined.Share, "btn_share_workout_${workout.id}", onClick = onShare),
                         MenuAction("Excluir", Icons.Outlined.Delete, "btn_delete_workout_${workout.id}", destructive = true, onClick = onDelete)
@@ -190,7 +221,7 @@ fun WorkoutCard(
             items.forEach { (ref, exercise) ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = exercise?.nome ?: "Exercício indisponível",
@@ -212,7 +243,7 @@ fun WorkoutCard(
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 PrimaryButton(
                     text = if (inProgress) "Continuar" else "Iniciar",
@@ -233,4 +264,29 @@ fun WorkoutCard(
             }
         }
     }
+}
+
+@Composable
+private fun ChooseExerciseDialog(exercises: List<Exercise>, onSelect: (Exercise) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Qual exercício substituir?", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                exercises.forEach { exercise ->
+                    Text(
+                        text = exercise.nome,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(exercise) }
+                            .padding(vertical = 12.dp)
+                            .testTag("choose_replace_${exercise.id}")
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }

@@ -17,6 +17,7 @@ import com.example.model.Visit
 import com.example.model.VisitFilter
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
+import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 import com.example.ui.theme.ThemeMode
 import com.example.util.QrCodeHelper
@@ -96,8 +97,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _deletionConflictWorkouts = MutableStateFlow<List<Workout>>(emptyList())
     val deletionConflictWorkouts: StateFlow<List<Workout>> = _deletionConflictWorkouts.asStateFlow()
 
-    private val _showReplaceExercisePicker = MutableStateFlow(false)
-    val showReplaceExercisePicker: StateFlow<Boolean> = _showReplaceExercisePicker.asStateFlow()
+    private val _exerciseToReplace = MutableStateFlow<Exercise?>(null)
+    val exerciseToReplace: StateFlow<Exercise?> = _exerciseToReplace.asStateFlow()
 
     // Workout Editor State
     private val _showWorkoutEditor = MutableStateFlow(false)
@@ -143,6 +144,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _visitEditing = MutableStateFlow<Visit?>(null)
     val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
 
+    private val _showSessionImport = MutableStateFlow(false)
+    val showSessionImport: StateFlow<Boolean> = _showSessionImport.asStateFlow()
+
     // Sharing & Import
     private val shareWorkoutId = MutableStateFlow<String?>(null)
 
@@ -186,7 +190,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
                     val pkg = id?.let { repository.createSharePackage(it) }
                     val bitmap = pkg?.let {
                         withContext(Dispatchers.Default) {
-                            QrCodeHelper.generateQrBitmap(JsonSerialization.sharePackageToBase64(it))
+                            QrCodeHelper.generateQrBitmap(QrCodeHelper.linkFor(JsonSerialization.sharePackageToBase64(it)))
                         }
                     }
                     _workoutToShare.value = pkg?.treino
@@ -266,7 +270,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     fun cancelDeleteExercise() {
         _exercisePendingDelete.value = null
         _deletionConflictWorkouts.value = emptyList()
-        _showReplaceExercisePicker.value = false
     }
 
     fun confirmDeleteUnusedExercise() {
@@ -287,16 +290,20 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         cancelDeleteExercise()
     }
 
-    fun openReplaceExercisePicker() {
-        _showReplaceExercisePicker.value = true
+    fun openReplaceExercise(exercise: Exercise) {
+        _exerciseToReplace.value = exercise
     }
 
-    fun confirmReplaceAndProceedDelete(newExerciseId: String) {
-        val oldExercise = _exercisePendingDelete.value ?: return
-        val newExercise = repository.exercises.value.find { it.id == newExerciseId }
-        repository.replaceExerciseInWorkouts(oldExercise.id, newExerciseId)
-        postFeedback("Exercício substituído por \"${newExercise?.nome ?: ""}\" nos treinos e excluído.")
+    fun dismissReplaceExercise() {
+        _exerciseToReplace.value = null
         cancelDeleteExercise()
+    }
+
+    fun confirmReplaceExercise(new: Exercise, sameMovement: Boolean, deleteOld: Boolean) {
+        val old = _exerciseToReplace.value ?: return
+        repository.replaceExercise(old, new, sameMovement, deleteOld)
+        postFeedback("\"${old.nome}\" foi substituído por \"${new.nome}\".")
+        dismissReplaceExercise()
     }
 
     // --- Workout Actions ---
@@ -522,6 +529,34 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         postFeedback("Visita excluída.")
     }
 
+    fun openSessionImport() {
+        _showSessionImport.value = true
+    }
+
+    fun dismissSessionImport() {
+        _showSessionImport.value = false
+    }
+
+    /** Lê o treino realizado que um aluno enviou e o abre como visita, para conferir e salvar. */
+    fun importSession(rawInput: String) {
+        val session = JsonSerialization.parseSession(rawInput).getOrNull()
+        when {
+            session != null -> receiveSession(session)
+            JsonSerialization.parseSharePackage(rawInput).isSuccess ->
+                postFeedback("Este código é de um treino para montar. Cole em Compartilhar > Receber.")
+            else -> postFeedback("Código inválido ou incompleto. Copie a mensagem inteira.")
+        }
+    }
+
+    private fun receiveSession(session: WorkoutSession) {
+        val saved = repository.visits.value.find { it.treino?.id == session.id }
+        _visitEditing.value = saved ?: Visit(data = session.data, inicio = session.inicio, treino = session)
+        _showSessionImport.value = false
+        _currentTab.value = BottomTab.VISITAS
+        _showVisitEditor.value = true
+        if (saved != null) postFeedback("Este treino já tinha sido importado.")
+    }
+
     // --- Sharing & Package Creation ---
 
     fun prepareShareWorkout(workout: Workout) {
@@ -545,6 +580,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val result = JsonSerialization.parseSharePackage(rawInput)
         if (result.isFailure) {
+            JsonSerialization.parseSession(rawInput).getOrNull()?.let { return receiveSession(it) }
             postFeedback("Código de treino inválido ou corrompido.")
             return
         }
@@ -562,6 +598,44 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _conflictResolutions.value = initialResolutions
 
         _showImportPreview.value = true
+    }
+
+    /** Link de um QR Code lido pela câmera do celular. */
+    fun openReceivedLink(link: String) {
+        // Abrir por cima de uma edição perderia o que ainda não foi salvo
+        if (_showWorkoutEditor.value || _showExerciseEditor.value || _showVisitEditor.value) {
+            postFeedback("Salve ou feche a edição e leia o QR Code de novo.")
+            return
+        }
+        dismissReplaceExercise()
+        _viewingWorkout.value = null
+        _showActiveWorkout.value = false
+        _showProgress.value = false
+        _showSessionImport.value = false
+        _showSettingsDialog.value = false
+        _showQrDialog.value = false
+        _currentTab.value = BottomTab.COMPARTILHAR
+        analyzeImportPayload(link)
+    }
+
+    /** Foto ou imagem com o QR Code de um treino. */
+    fun importQrImage(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try {
+                    QrCodeHelper.readQrCode { resolver.openInputStream(uri) }
+                } catch (_: IOException) {
+                    null
+                } catch (_: SecurityException) {
+                    null
+                }
+            }
+            if (text != null) {
+                analyzeImportPayload(text)
+            } else {
+                postFeedback("Não encontrei o QR Code. Fotografe de perto, com ele inteiro e sem reflexo.")
+            }
+        }
     }
 
     fun dismissImportPreview() {
@@ -620,7 +694,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun importBackupFile(uri: Uri) = readFile(uri) { importFullBackupJson(it, replaceAll = false) }
 
-    fun importWorkoutFile(uri: Uri) = readFile(uri) { analyzeImportPayload(it) }
+    fun importWorkoutFile(uri: Uri) {
+        if (resolver.getType(uri)?.startsWith("image/") == true) {
+            importQrImage(uri)
+        } else {
+            readFile(uri) { analyzeImportPayload(it) }
+        }
+    }
 
     fun exportBackupFile(uri: Uri) {
         _showSettingsDialog.value = false

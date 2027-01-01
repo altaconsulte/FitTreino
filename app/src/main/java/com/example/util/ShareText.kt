@@ -1,9 +1,12 @@
 package com.example.util
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import com.example.data.JsonSerialization
 import com.example.model.Visit
 import com.example.model.VisitFilter
+import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 
 fun Context.shareText(text: String, chooserTitle: String) {
@@ -12,6 +15,13 @@ fun Context.shareText(text: String, chooserTitle: String) {
         .putExtra(Intent.EXTRA_TEXT, text)
     startActivity(Intent.createChooser(sendIntent, chooserTitle))
 }
+
+/** Texto na área de transferência, ou null se não há. */
+fun Context.copiedText(): String? = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+    .primaryClip
+    ?.takeIf { it.itemCount > 0 }
+    ?.getItemAt(0)?.text?.toString()
+    ?.ifBlank { null }
 
 /** Primeira mensagem do treino. O código vai sozinho na segunda, para ser copiado inteiro com um toque. */
 fun workoutInstructions(pkg: WorkoutSharePackage): String = buildString {
@@ -35,7 +45,7 @@ fun visitsSummary(visits: List<Visit>): String {
 
 /**
  * Relatório das visitas em texto, da mais antiga para a mais recente. Sem filtro por referência, as
- * visitas vêm agrupadas pela referência; a que tem mais de uma aparece em cada grupo.
+ * visitas vêm em um bloco por referência; a que tem mais de uma aparece em cada bloco.
  */
 fun visitsMessage(visits: List<Visit>, filter: VisitFilter, includeNotes: Boolean): String {
     val sorted = visits.sortedWith(compareBy({ it.data }, { it.inicio }))
@@ -44,17 +54,22 @@ fun visitsMessage(visits: List<Visit>, filter: VisitFilter, includeNotes: Boolea
 }
 
 private fun groupedByReference(visits: List<Visit>, includeNotes: Boolean): String {
-    fun lines(group: List<Visit>) = group.map { visit ->
-        // A observação fica na mesma linha, então as quebras de linha dela viram espaço
-        val note = visit.observacao.trim().replace(Regex("\\s*\\n\\s*"), " ").takeIf { includeNotes && it.isNotEmpty() }
-        listOfNotNull(formatDate(visit.data), formatTime(visit.inicio), note).joinToString(", ")
+    fun block(reference: String, group: List<Visit>) = buildString {
+        appendLine("Referência: $reference")
+        append("Número de visitas: ${group.size}")
+        group.forEach { visit ->
+            // A observação fica na mesma linha, então as quebras de linha dela viram espaço
+            val note = visit.observacao.trim().replace(Regex("\\s*\\n\\s*"), " ").takeIf { includeNotes && it.isNotEmpty() }
+            append("\n")
+            append(listOfNotNull(formatDate(visit.data), "início em ${formatTime(visit.inicio)}", note).joinToString(", "))
+        }
     }
-    val named = knownReferences(visits).flatMap { reference ->
+    val named = knownReferences(visits).map { reference ->
         val key = reference.normalizedForSearch()
-        listOf(reference) + lines(visits.filter { visit -> visit.referencias.any { it.normalizedForSearch() == key } })
+        block(reference, visits.filter { visit -> visit.referencias.any { it.normalizedForSearch() == key } })
     }
     val unnamed = visits.filter { it.referencias.isEmpty() }
-    return (named + if (unnamed.isEmpty()) emptyList() else listOf("Sem referência") + lines(unnamed)).joinToString("\n")
+    return (named + if (unnamed.isEmpty()) emptyList() else listOf(block("não informada", unnamed))).joinToString("\n\n")
 }
 
 private fun filteredByReference(visits: List<Visit>, terms: List<String>, includeNotes: Boolean): String = buildString {
@@ -69,3 +84,15 @@ private fun filteredByReference(visits: List<Visit>, terms: List<String>, includ
         if (includeNotes && visit.observacao.isNotBlank()) appendLine(visit.observacao.trim())
     }
 }.trimEnd()
+
+/** Treino realizado em uma só mensagem: dá para ler sem o app, e o código no fim permite importar. */
+fun sessionMessage(session: WorkoutSession): String = buildString {
+    appendLine("Treino realizado: ${session.treinoNome}")
+    appendLine("${formatDate(session.data)}, início em ${formatTime(session.inicio)}")
+    session.weightSummary()?.let(::appendLine)
+    appendLine()
+    session.exercicios.forEach { appendLine("${it.nome}: ${it.label()}") }
+    appendLine()
+    appendLine("Para importar: copie esta mensagem inteira e cole em Visitas > Importar treino, no app FitTreino.")
+    append(JsonSerialization.sessionToBase64(session))
+}

@@ -4,20 +4,21 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.ActiveWorkout
 import com.example.model.Exercise
-import com.example.model.LoadUnit
+import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
+import com.example.model.LoadUnit
 import com.example.model.Visit
 import com.example.model.Workout
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 import com.example.util.normalizedForSearch
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.UUID
 
 enum class ConflictAction {
     USE_EXISTING,   // Use local exercise, point workout ref to existing ID
@@ -86,10 +87,11 @@ class FitTreinoRepository(context: Context) {
      * excluir depois não volta, e nomes que ela já cadastrou não são duplicados.
      */
     private fun addNewCatalogExercises() {
-        if (prefs.getInt(KEY_CATALOG_VERSION, 0) >= ExerciseCatalog.VERSION) return
+        val received = prefs.getInt(KEY_CATALOG_VERSION, 0)
+        if (received >= ExerciseCatalog.VERSION) return
         val ids = _exercises.value.map { it.id }.toSet()
         val names = _exercises.value.map { it.nome.normalizedForSearch() }.toSet()
-        val added = ExerciseCatalog.exercises.filter { it.id !in ids && it.nome.normalizedForSearch() !in names }
+        val added = ExerciseCatalog.addedAfter(received).filter { it.id !in ids && it.nome.normalizedForSearch() !in names }
         if (added.isNotEmpty()) {
             _exercises.value += added
             // O formato antigo ainda não migrado é gravado junto com os treinos, em loadData
@@ -196,25 +198,69 @@ class FitTreinoRepository(context: Context) {
         return Result.success(Unit)
     }
 
-    fun replaceExerciseInWorkouts(oldExerciseId: String, newExerciseId: String) {
-        val updatedWorkouts = _workouts.value.map { workout ->
-            val updatedRefs = workout.exercicios.map { ref ->
-                if (ref.exercicioId == oldExerciseId) {
-                    // O peso e as anotações eram do exercício antigo e não servem para o novo
-                    ref.copy(exercicioId = newExerciseId, carga = null, observacoes = null, unidade = LoadUnit())
-                } else {
-                    ref
-                }
-            }
-            workout.copy(exercicios = updatedRefs)
-        }
-        _workouts.value = updatedWorkouts
-        saveWorkoutsToPrefs(updatedWorkouts)
+    /** Possíveis substitutos: a biblioteca da pessoa e o que vem com o app, mesmo que ela não tenha ou tenha excluído. */
+    fun replacementsFor(exercise: Exercise): List<Exercise> {
+        val own = _exercises.value.filter { it.id != exercise.id }
+        val ids = own.map { it.id }.toSet() + exercise.id
+        val names = own.map { it.nome.normalizedForSearch() }.toSet()
+        return own + InitialData.getDefaultExercises().filter { it.id !in ids && it.nome.normalizedForSearch() !in names }
+    }
 
-        // Then delete the old exercise
-        val updatedExercises = _exercises.value.filter { it.id != oldExerciseId }
-        _exercises.value = updatedExercises
-        saveExercisesToPrefs(updatedExercises)
+    fun usageOf(exercise: Exercise) = ExerciseUsage(
+        workouts = getWorkoutsUsingExercise(exercise.id).size,
+        sessions = _sessions.value.count { session -> session.exercicios.any { it.exercicioId == exercise.id } },
+        visits = _visits.value.count { visit -> visit.treino?.exercicios.orEmpty().any { it.isSameAs(exercise) } }
+    )
+
+    data class ExerciseUsage(val workouts: Int, val sessions: Int, val visits: Int)
+
+    /** Nos treinos recebidos de alunos, um exercício criado tem outro ID; o nome é o que coincide. */
+    private fun ExerciseLog.isSameAs(exercise: Exercise) =
+        exercicioId == exercise.id || nome.normalizedForSearch() == exercise.nome.normalizedForSearch()
+
+    /**
+     * Põe [new] no lugar de [old] em todos os treinos, mantendo séries, repetições e intervalo. Com
+     * [sameMovement], o peso, o histórico e os treinos recebidos em Visitas também passam para [new].
+     */
+    fun replaceExercise(old: Exercise, new: Exercise, sameMovement: Boolean, deleteOld: Boolean) {
+        val library = _exercises.value.filter { !deleteOld || it.id != old.id }
+        _exercises.value = if (library.any { it.id == new.id }) library else library + new
+        saveExercisesToPrefs(_exercises.value)
+
+        _workouts.value = _workouts.value.map { workout ->
+            // Onde o substituto já está, repeti-lo criaria duas linhas iguais
+            val alreadyThere = workout.exercicios.any { it.exercicioId == new.id }
+            workout.copy(
+                exercicios = workout.exercicios.mapNotNull { ref ->
+                    when {
+                        ref.exercicioId != old.id -> ref
+                        alreadyThere -> null
+                        sameMovement -> ref.copy(
+                            exercicioId = new.id,
+                            // Cópia da explicação antiga esconderia a nova
+                            observacoes = ref.observacoes?.takeIf { it.trim() != old.observacoes.trim() }
+                        )
+                        else -> ref.copy(exercicioId = new.id, carga = null, observacoes = null, unidade = LoadUnit())
+                    }
+                }
+            )
+        }
+        saveWorkoutsToPrefs(_workouts.value)
+        if (!sameMovement) return
+
+        fun WorkoutSession.renamed(matches: (ExerciseLog) -> Boolean) =
+            copy(exercicios = exercicios.map { if (matches(it)) it.copy(exercicioId = new.id, nome = new.nome) else it })
+        setSessions(_sessions.value.map { session -> session.renamed { it.exercicioId == old.id } })
+        setVisits(_visits.value.map { visit -> visit.copy(treino = visit.treino?.renamed { it.isSameAs(old) }) })
+        _activeWorkout.value?.let { active ->
+            setActiveWorkout(
+                active.copy(
+                    exercicios = active.exercicios.map {
+                        if (it.exercicioId == old.id) it.copy(exercicioId = new.id, nome = new.nome) else it
+                    }
+                )
+            )
+        }
     }
 
     fun removeExerciseFromWorkoutsAndDelete(exerciseId: String) {
@@ -397,8 +443,9 @@ class FitTreinoRepository(context: Context) {
                     }
                 }
             } else {
-                // No conflict, create with new ID to prevent ID collisions
-                val newId = UUID.randomUUID().toString()
+                // O da biblioteca mantém o ID, que leva ao desenho; os demais ganham um novo para não colidir
+                val keepsId = ExerciseCatalog.isLibraryId(incoming.id) && currentExercises.none { it.id == incoming.id }
+                val newId = if (keepsId) incoming.id else UUID.randomUUID().toString()
                 val newExercise = incoming.copy(id = newId)
                 currentExercises.add(newExercise)
                 idMapping[incoming.id] = newId

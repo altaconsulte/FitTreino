@@ -84,19 +84,20 @@ fun ExercisesScreen(
                     message = if (isFiltering) {
                         "Tente outro nome ou grupo muscular."
                     } else {
-                        "Toque em + para cadastrar seu primeiro exercício."
+                        "Toque em Criar exercício para cadastrar seu primeiro exercício."
                     }
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items(exercises, key = { it.id }) { exercise ->
                         ExerciseCard(
                             exercise = exercise,
                             onEdit = { viewModel.openEditExercise(exercise) },
+                            onReplace = { viewModel.openReplaceExercise(exercise) },
                             onDelete = { viewModel.initiateDeleteExercise(exercise) }
                         )
                     }
@@ -110,7 +111,7 @@ fun ExercisesScreen(
             conflictWorkouts.isNotEmpty() -> ExerciseInUseDialog(
                 exercise = exercise,
                 workouts = conflictWorkouts,
-                onReplace = { viewModel.openReplaceExercisePicker() },
+                onReplace = { viewModel.openReplaceExercise(exercise) },
                 onRemoveAll = { viewModel.removeExerciseFromWorkoutsAndProceedDelete() },
                 onDismiss = { viewModel.cancelDeleteExercise() }
             )
@@ -240,6 +241,7 @@ private fun ExerciseInUseDialog(
 fun ExerciseCard(
     exercise: Exercise,
     onEdit: () -> Unit,
+    onReplace: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -254,11 +256,11 @@ fun ExerciseCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
+            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 3.dp, bottom = 3.dp)
         ) {
             ExerciseThumbnail(exercise)
             Column(
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 10.dp)
@@ -283,6 +285,7 @@ fun ExerciseCard(
                 contentDescription = "Opções de ${exercise.nome}",
                 actions = listOf(
                     MenuAction("Editar", Icons.Outlined.Edit, "btn_edit_exercise_${exercise.id}", onClick = onEdit),
+                    MenuAction("Substituir por outro", AppIcons.Swap, "btn_replace_exercise_${exercise.id}", onClick = onReplace),
                     MenuAction("Excluir", Icons.Outlined.Delete, "btn_delete_exercise_${exercise.id}", destructive = true, onClick = onDelete)
                 ),
                 modifier = Modifier.testTag("btn_menu_exercise_${exercise.id}")

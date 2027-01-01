@@ -31,6 +31,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.example.model.Visit
+import com.example.model.WorkoutSession
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.DateField
 import com.example.ui.components.EditorScaffold
@@ -40,10 +41,14 @@ import com.example.ui.theme.cardBorder
 import com.example.util.Limits
 import com.example.util.completeReference
 import com.example.util.knownReferences
+import com.example.util.label
 import com.example.util.nowMinutes
+import com.example.util.plural
 import com.example.util.referenceSuggestions
+import com.example.util.setCount
 import com.example.util.splitReferences
 import com.example.util.todayIso
+import com.example.util.weightSummary
 import java.util.UUID
 
 @Composable
@@ -71,7 +76,11 @@ fun VisitEditorScreen(
     BackHandler { viewModel.dismissVisitEditor() }
 
     EditorScaffold(
-        title = if (initial == null) "Registrar visita" else "Editar visita",
+        title = when {
+            initial == null -> "Registrar visita"
+            initial.treino != null -> "Avaliar treino realizado"
+            else -> "Editar visita"
+        },
         onClose = { viewModel.dismissVisitEditor() },
         closeTestTag = "btn_cancel_visit",
         snackbarHostState = snackbarHostState,
@@ -87,7 +96,8 @@ fun VisitEditorScreen(
                             inicio = inicio,
                             fim = fim,
                             referencia = splitReferences(referencia.text).joinToString(", "),
-                            observacao = observacao.trim()
+                            observacao = observacao.trim(),
+                            treino = initial?.treino
                         )
                     )
                 },
@@ -158,7 +168,7 @@ fun VisitEditorScreen(
             OutlinedTextField(
                 value = observacao,
                 onValueChange = { observacao = it.take(Limits.OBSERVACAO_CHARS) },
-                label = { Text("Observação") },
+                label = { Text(if (initial?.treino != null) "Observação ou avaliação" else "Observação") },
                 minLines = 4,
                 maxLines = 10,
                 shape = MaterialTheme.shapes.medium,
@@ -166,6 +176,47 @@ fun VisitEditorScreen(
                     .fillMaxWidth()
                     .testTag("input_visit_notes")
             )
+            initial?.treino?.let { PerformedWorkout(it) }
+        }
+    }
+}
+
+/** O que o aluno fez, só para leitura. */
+@Composable
+private fun PerformedWorkout(session: WorkoutSession) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = cardBorder(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("performed_workout")
+    ) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            Text(
+                text = session.treinoNome,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+            Text(
+                text = listOfNotNull(
+                    plural(session.setCount(), "série", "séries"),
+                    session.weightSummary()
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
+            )
+            session.exercicios.forEach { log ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Text(text = log.nome, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = log.label(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

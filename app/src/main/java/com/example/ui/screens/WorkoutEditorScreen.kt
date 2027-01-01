@@ -189,7 +189,7 @@ fun WorkoutRefEditorItem(
         border = cardBorder(),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp)) {
+        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = exercise?.nome ?: "Exercício indisponível",
@@ -259,7 +259,7 @@ fun WorkoutRefEditorItem(
                 carga = ref.carga,
                 onChange = { onUpdateRef(ref.copy(unidade = it)) },
                 testTag = "ref_unidade_$index",
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }

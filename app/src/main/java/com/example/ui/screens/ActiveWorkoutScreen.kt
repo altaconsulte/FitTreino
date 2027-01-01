@@ -81,8 +81,8 @@ import com.example.util.formatCarga
 
 private val LabelWidth = 92.dp
 private val AddWidth = 44.dp
-private val HeaderHeight = 26.dp
-private val CellHeight = 46.dp
+private val HeaderHeight = 24.dp
+private val CellHeight = 42.dp
 private val MinSetWidth = 58.dp
 
 /** Treino em andamento: tudo vem preenchido com o planejado e a pessoa corrige o que fez diferente. */
@@ -154,7 +154,7 @@ fun ActiveWorkoutScreen(viewModel: FitTreinoViewModel, active: ActiveWorkout) {
     ) { innerPadding ->
         LazyColumn(
             contentPadding = PaddingValues(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)

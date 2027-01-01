@@ -12,22 +12,42 @@ import com.example.util.normalizedForSearch
 object ExerciseCatalog {
 
     /** Aumente ao acrescentar exercícios, para que cheguem a quem já tem o app. */
-    const val VERSION = 1
+    const val VERSION = 2
 
-    val exercises: List<Exercise> by lazy {
-        listOf(
-            MuscleGroup.PEITO to CHEST,
-            MuscleGroup.COSTAS to BACK,
-            MuscleGroup.PERNAS to LEGS,
-            MuscleGroup.OMBROS to SHOULDERS,
-            MuscleGroup.BRACOS to ARMS,
-            MuscleGroup.ABDOMEN to CORE,
-            MuscleGroup.CARDIO to CARDIO,
-            MuscleGroup.CALISTENIA to CALISTHENICS,
-            MuscleGroup.FUNCIONAL to FUNCTIONAL,
-            MuscleGroup.ALONGAMENTO to STRETCHING
-        ).flatMap { (group, lines) -> parse(group, lines) }
+    private val byVersion: Map<Int, List<Exercise>> by lazy {
+        mapOf(
+            1 to listOf(
+                MuscleGroup.PEITO to CHEST,
+                MuscleGroup.COSTAS to BACK,
+                MuscleGroup.PERNAS to LEGS,
+                MuscleGroup.OMBROS to SHOULDERS,
+                MuscleGroup.BRACOS to ARMS,
+                MuscleGroup.ABDOMEN to CORE,
+                MuscleGroup.CARDIO to CARDIO,
+                MuscleGroup.CALISTENIA to CALISTHENICS,
+                MuscleGroup.FUNCIONAL to FUNCTIONAL,
+                MuscleGroup.ALONGAMENTO to STRETCHING
+            ),
+            2 to listOf(
+                MuscleGroup.PEITO to CHEST_2,
+                MuscleGroup.COSTAS to BACK_2,
+                MuscleGroup.PERNAS to LEGS_2,
+                MuscleGroup.OMBROS to SHOULDERS_2,
+                MuscleGroup.BRACOS to ARMS_2,
+                MuscleGroup.ABDOMEN to CORE_2,
+                MuscleGroup.CALISTENIA to CALISTHENICS_2,
+                MuscleGroup.ALONGAMENTO to STRETCHING_2
+            )
+        ).mapValues { (_, groups) -> groups.flatMap { (group, lines) -> parse(group, lines) } }
     }
+
+    val exercises: List<Exercise> by lazy { byVersion.values.flatten() }
+
+    /** O que entrou depois da versão [version]; quem nunca recebeu o catálogo usa 0. */
+    fun addedAfter(version: Int): List<Exercise> = byVersion.filterKeys { it > version }.values.flatten()
+
+    /** Exercícios da biblioteca têm ID fixo, e é por ele que o desenho é encontrado. */
+    fun isLibraryId(id: String): Boolean = id.startsWith("lib-") || id.startsWith("ex-")
 
     private fun parse(group: MuscleGroup, lines: String): List<Exercise> =
         lines.trimIndent().lines().filter { it.isNotBlank() }.map { line ->
@@ -264,5 +284,78 @@ object ExerciseCatalog {
         Mobilidade de Tornozelo | Parede | Levar o joelho em direção à parede sem tirar o calcanhar do chão.
         Mobilidade de Ombro com Bastão | Bastão ou elástico | Passar o bastão de frente para trás com pegada bem aberta, sem dor.
         Liberação com Rolo | Rolo de espuma | Rolar devagar sobre o músculo, evitando articulações e a lombar.
+    """
+
+    private const val CHEST_2 = """
+        Crucifixo Reto na Máquina | Máquina de crucifixo (peck deck com pegadores) | Segurar os pegadores com os cotovelos levemente dobrados; fechar à frente do peito e voltar devagar.
+        Crucifixo Declinado com Halteres | Banco declinado e halteres | Prender os pés; abrir em arco e subir contraindo a parte baixa do peito.
+        Crucifixo Reto no Crossover com Banco | Crossover e banco reto | Banco no centro das polias baixas; fechar os braços acima do peito, com tensão o tempo todo.
+        Crucifixo Inclinado no Crossover com Banco | Crossover e banco inclinado | Polias baixas; fechar os braços em arco acima da parte alta do peito.
+        Supino Declinado com Halteres | Banco declinado e halteres | Prender bem os pés e descer os halteres ao lado da parte baixa do peito.
+        Supino Declinado no Smith | Smith e banco declinado | Barra na linha da parte baixa do peito. Conferir as travas antes de começar.
+        Crossover na Altura do Peito | Crossover com polias na altura dos ombros | Um passo à frente; fechar os braços na altura do peito e segurar 1 segundo.
+    """
+
+    private const val BACK_2 = """
+        Puxada Frontal Pegada Neutra | Puxador alto com barra neutra | Palmas voltadas uma para a outra; puxar até a parte alta do peito.
+        Puxada Unilateral na Polia | Puxador alto com puxador de uma mão | Um braço de cada vez, levando o cotovelo em direção à cintura.
+        Remada Curvada Pegada Supinada | Barra livre | Palmas para a frente, tronco inclinado e coluna reta; puxar até a barriga.
+        Remada com Halteres no Banco Inclinado | Banco inclinado e halteres | Peito apoiado no banco; puxar os halteres até a cintura, sem forçar a lombar.
+        Pullover na Máquina | Máquina de pullover | Costas apoiadas; levar os braços de cima até a cintura usando as costas.
+        Bom Dia com Barra (Good Morning) | Barra livre | Barra nas costas; levar o quadril para trás com a coluna reta. Começar com pouca carga.
+        Levantamento Terra Parcial (Rack Pull) | Barra livre e suporte | Barra na altura dos joelhos; subir estendendo o quadril, com a coluna reta.
+        Encolhimento no Smith | Smith | Braços retos; subir os ombros, segurar 1 segundo e descer. Trabalha o trapézio.
+        Extensão Lombar na Máquina | Máquina de extensão lombar | Empurrar o apoio para trás devagar, sem arquear demais as costas.
+    """
+
+    private const val LEGS_2 = """
+        Agachamento com Halteres | Halteres | Halteres ao lado do corpo; descer com o peito aberto e os pés inteiros no chão.
+        Afundo para Trás com Halteres | Halteres | Passo para trás; descer até o joelho de trás quase tocar o chão. Poupa mais o joelho.
+        Stiff Unilateral com Halter | Halter | Apoiado em uma perna, inclinar o tronco com a coluna reta e a outra perna para trás.
+        Cadeira Extensora Unilateral | Cadeira extensora | Uma perna de cada vez, para igualar a força dos dois lados.
+        Glúteo em Quatro Apoios com Caneleira | Colchonete e caneleira | Elevar a perna para trás com o abdômen firme, sem arquear a lombar.
+        Adução de Quadril na Polia | Polia baixa com caneleira | Cruzar a perna à frente do corpo e voltar devagar. Parte interna da coxa.
+        Panturrilha em Pé com Halteres | Degrau e halteres | Ponta dos pés no degrau; descer bem o calcanhar e subir o máximo possível.
+        Panturrilha em Pé no Smith | Smith e degrau | Barra nas costas e ponta dos pés no degrau; amplitude total.
+        Puxada de Quadril na Polia (Pull Through) | Polia baixa com corda | De costas para a polia, corda entre as pernas; estender o quadril contraindo os glúteos.
+    """
+
+    private const val SHOULDERS_2 = """
+        Desenvolvimento em Pé com Halteres | Halteres | Abdômen e glúteos firmes; empurrar os halteres acima da cabeça sem arquear as costas.
+        Desenvolvimento Sentado com Barra | Banco com encosto e barra | Costas apoiadas; descer a barra até a altura do queixo e empurrar para cima.
+        Elevação Lateral Sentado com Halteres | Banco e halteres | Sentado para não balançar; subir até a altura dos ombros.
+        Crucifixo Inverso na Polia | Crossover com polias na altura dos ombros | Cabos cruzados à frente; abrir os braços até a linha dos ombros.
+        Remada Alta na Polia | Polia baixa com barra ou corda | Subir até o peito com os cotovelos à frente das mãos; parar antes se incomodar o ombro.
+        Remada Alta com Halteres | Halteres | Subir os halteres rente ao corpo até o peito, guiando com os cotovelos.
+    """
+
+    private const val ARMS_2 = """
+        Rosca Spider no Banco Inclinado | Banco inclinado e halteres | Peito apoiado no banco e braços soltos; subir sem mover os cotovelos. Bíceps.
+        Rosca Bíceps na Polia Alta | Crossover | Braços abertos na altura dos ombros; trazer as mãos em direção à cabeça. Bíceps.
+        Rosca Scott com Halter | Banco Scott e halter | Um braço de cada vez, apoiado, descendo devagar. Bíceps.
+        Tríceps Testa com Halteres | Banco reto e halteres | Descer os halteres ao lado da cabeça movendo só os antebraços.
+        Tríceps Unilateral na Polia | Polia alta com puxador | Um braço de cada vez, com o cotovelo junto ao corpo.
+        Tríceps Coice na Polia | Polia baixa ou média | Tronco inclinado e braço paralelo ao chão; estender o cotovelo para trás.
+    """
+
+    private const val CORE_2 = """
+        Abdominal Canivete (V-Up) | Colchonete | Subir tronco e pernas ao mesmo tempo, levando as mãos em direção aos pés.
+        Elevação de Pernas Deitado | Colchonete | Lombar no chão; subir as pernas e descer devagar, sem encostar.
+        Flexão Lateral com Halter | Halter | Inclinar o tronco para o lado do halter e voltar, sem girar. Oblíquos.
+        Rotação Russa (Russian Twist) | Colchonete e bola ou anilha | Sentado, tronco inclinado para trás; girar de um lado para o outro. Oblíquos.
+        Abdominal Tesoura | Colchonete | Alternar as pernas no ar com a lombar apoiada no chão.
+        Perdigueiro (Bird Dog) | Colchonete | Em quatro apoios, estender braço e perna opostos sem girar o quadril.
+        Lenhador na Polia | Polia alta com puxador | Puxar em diagonal, de cima para baixo, girando o tronco. Oblíquos.
+        Prancha com Elevação de Perna | Colchonete | Em prancha, elevar uma perna de cada vez sem girar o quadril.
+    """
+
+    private const val CALISTHENICS_2 = """
+        Flexora Nórdica | Colchonete e apoio para os pés | De joelhos, pés presos; descer o corpo reto o mais devagar possível. Avançado. Posterior da coxa.
+    """
+
+    private const val STRETCHING_2 = """
+        Alongamento Cobra | Colchonete | De barriga para baixo, subir o peito apoiando as mãos, sem tirar o quadril do chão. 20 segundos.
+        Alongamento de Posterior em Pé | Peso corporal | Descer as mãos em direção aos pés, com os joelhos levemente soltos, por 20 a 30 segundos.
+        Alongamento de Bíceps na Parede | Parede | Mão na parede com o braço esticado; girar o tronco para o lado oposto por 20 a 30 segundos.
     """
 }

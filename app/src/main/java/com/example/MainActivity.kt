@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,17 +11,12 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,13 +31,14 @@ import com.example.ui.BottomTab
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.FitBottomBar
 import com.example.ui.components.FitTopAppBar
+import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SettingsBackupDialog
-import com.example.ui.icons.AppIcons
 import com.example.ui.screens.ActiveWorkoutScreen
 import com.example.ui.screens.ExerciseEditorScreen
 import com.example.ui.screens.ExercisesScreen
 import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.ReplaceExerciseScreen
+import com.example.ui.screens.SessionImportScreen
 import com.example.ui.screens.ShareScreen
 import com.example.ui.screens.VisitEditorScreen
 import com.example.ui.screens.VisitsScreen
@@ -57,9 +54,22 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: FitTreinoViewModel by viewModels()
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    /** Link do QR Code, aberto pela câmera do celular. */
+    private fun openLink(intent: Intent) {
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (intent.action == Intent.ACTION_VIEW && !fromHistory) intent.dataString?.let(viewModel::openReceivedLink)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Na rotação o mesmo link voltaria a abrir
+        if (savedInstanceState == null) openLink(intent)
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
             val darkTheme = themeMode.isDark()
@@ -90,8 +100,8 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val showActiveWorkout by viewModel.showActiveWorkout.collectAsState()
     val activeWorkout by viewModel.repository.activeWorkout.collectAsState()
     val showProgress by viewModel.showProgress.collectAsState()
-    val showReplacePicker by viewModel.showReplaceExercisePicker.collectAsState()
-    val pendingDelete by viewModel.exercisePendingDelete.collectAsState()
+    val showSessionImport by viewModel.showSessionImport.collectAsState()
+    val exerciseToReplace by viewModel.exerciseToReplace.collectAsState()
     val exercises by viewModel.repository.exercises.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -105,7 +115,7 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     }
 
     val workoutInView = viewingWorkout
-    val exerciseToReplace = pendingDelete.takeIf { showReplacePicker }
+    val replacing = exerciseToReplace
     when {
         workoutInView != null -> WorkoutViewScreen(
             workout = workoutInView,
@@ -125,6 +135,8 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             snackbarHostState = snackbarHostState
         )
 
+        showSessionImport -> SessionImportScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
+
         showVisitEditor -> VisitEditorScreen(
             viewModel = viewModel,
             snackbarHostState = snackbarHostState
@@ -132,13 +144,7 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
 
         showProgress -> ProgressScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
 
-        exerciseToReplace != null -> ReplaceExerciseScreen(
-            exercise = exerciseToReplace,
-            candidates = exercises.filter { it.id != exerciseToReplace.id },
-            snackbarHostState = snackbarHostState,
-            onSelect = { viewModel.confirmReplaceAndProceedDelete(it.id) },
-            onDismiss = { viewModel.cancelDeleteExercise() }
-        )
+        replacing != null -> ReplaceExerciseScreen(viewModel = viewModel, exercise = replacing, snackbarHostState = snackbarHostState)
 
         else -> Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -147,23 +153,13 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
                     currentTitle = currentTab.title,
                     onOpenSettings = { viewModel.openSettings() },
                     screenActions = {
-                        when (currentTab) {
-                            BottomTab.EXERCICIOS -> AddAction("Criar exercício", "fab_add_exercise") { viewModel.openCreateExercise() }
-                            BottomTab.TREINOS -> {
-                                AddAction("Criar treino", "fab_add_workout") { viewModel.openCreateWorkout() }
-                                TextButton(onClick = { viewModel.openProgress() }, modifier = Modifier.testTag("btn_open_progress")) {
-                                    if (!isNarrow()) {
-                                        Icon(
-                                            AppIcons.ShowChart,
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(end = 6.dp).size(20.dp)
-                                        )
-                                    }
-                                    Text("Histórico", maxLines = 1, softWrap = false)
-                                }
-                            }
-                            BottomTab.VISITAS -> AddAction("Registrar visita", "fab_add_visit") { viewModel.openCreateVisit() }
-                            BottomTab.COMPARTILHAR -> Unit
+                        if (currentTab == BottomTab.EXERCICIOS) {
+                            PrimaryButton(
+                                text = if (isNarrow()) "Criar" else "Criar exercício",
+                                icon = Icons.Default.Add,
+                                onClick = { viewModel.openCreateExercise() },
+                                modifier = Modifier.padding(vertical = 4.dp).testTag("fab_add_exercise")
+                            )
                         }
                     }
                 )
@@ -200,12 +196,5 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             viewModel = viewModel,
             onDismiss = { viewModel.dismissSettings() }
         )
-    }
-}
-
-@Composable
-private fun AddAction(description: String, testTag: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(testTag)) {
-        Icon(Icons.Default.Add, contentDescription = description)
     }
 }

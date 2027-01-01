@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -68,6 +70,7 @@ import com.example.util.isoToUtcMillis
 import com.example.util.label
 import com.example.util.plural
 import com.example.util.progressOf
+import com.example.util.sessionMessage
 import com.example.util.setsWithoutKg
 import com.example.util.shareImage
 import com.example.util.shareText
@@ -75,6 +78,7 @@ import com.example.util.toMessage
 import com.example.util.trainingReport
 import com.example.util.valueOf
 import com.example.util.volume
+import com.example.util.weightSummary
 import com.example.util.wholeNumber
 import com.example.util.writeImage
 import java.util.Locale
@@ -184,7 +188,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
     ) { innerPadding ->
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -244,6 +248,7 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
                             chosenId = exerciseId
                             view = ProgressView.EXERCICIO
                         },
+                        onSend = { context.shareText(sessionMessage(session), "Enviar ao personal") },
                         onDelete = { pendingDelete = session }
                     )
                 }
@@ -343,21 +348,11 @@ fun ProgressScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHos
     }
 }
 
-/** "Total: 4.870 kg", dizendo quando é estimado e o que ficou de fora por estar em unidades. */
-private fun WorkoutSession.weightSummary(): String? {
-    val total = volume()
-    val missing = setsWithoutKg()
-    val estimated = exercicios.any { it.unidade.emUnidades && it.valueOf(ProgressMetric.VOLUME) != null }
-    return listOfNotNull(
-        if (total > 0) "Total: ${wholeNumber(total)} kg" + (if (estimated) " (estimado)" else "") else null,
-        if (missing > 0) plural(missing, "série em unidades, sem kg", "séries em unidades, sem kg") else null
-    ).joinToString(" · ").ifEmpty { null }
-}
-
 @Composable
 private fun SessionCard(
     session: WorkoutSession,
     onOpenExercise: (exerciseId: String) -> Unit,
+    onSend: () -> Unit,
     onDelete: () -> Unit
 ) {
     Surface(
@@ -368,7 +363,7 @@ private fun SessionCard(
             .fillMaxWidth()
             .testTag("session_card_${session.id}")
     ) {
-        Column(modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+        Column(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = 14.dp, end = 4.dp)
@@ -390,12 +385,20 @@ private fun SessionCard(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
                 )
             }
+            TextButton(
+                onClick = onSend,
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.testTag("btn_send_session_${session.id}")
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Enviar ao personal", modifier = Modifier.padding(start = 8.dp))
+            }
             session.exercicios.forEach { log ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClickLabel = "Ver evolução") { onOpenExercise(log.exercicioId) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 3.dp)
                 ) {
                     Text(text = log.nome, style = MaterialTheme.typography.bodyMedium)
                     Text(

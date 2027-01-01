@@ -102,7 +102,7 @@ fun WorkoutViewScreen(
                             text = workout.descricao,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
@@ -119,7 +119,7 @@ fun WorkoutViewScreen(
 @Composable
 private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exercise?) {
     val narrow = isNarrow()
-    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (exercise != null) {
                 ExerciseFigure(
@@ -150,7 +150,7 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 3.dp)
             )
         }
     }
@@ -160,7 +160,7 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
 private fun PlannedValues(ref: WorkoutExerciseRef) {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(vertical = 5.dp)
+        modifier = Modifier.padding(vertical = 3.dp)
     )
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Metric("Séries", "${ref.series}", Modifier.weight(0.9f))

@@ -260,6 +260,7 @@ object JsonSerialization {
             put("fim", visit.fim ?: JSONObject.NULL)
             put("referencia", visit.referencia)
             put("observacao", visit.observacao)
+            visit.treino?.let { put("treino", sessionToJson(it)) }
         }
     }
 
@@ -273,7 +274,8 @@ object JsonSerialization {
             inicio = inicio,
             fim = if (json.isNull("fim")) null else json.optInt("fim").takeIf { it > inicio && it < MINUTES_IN_DAY },
             referencia = json.text("referencia", "").take(Limits.REFERENCIA_CHARS),
-            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS)
+            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS),
+            treino = json.optJSONObject("treino")?.let { runCatching { sessionFromJson(it) }.getOrNull() }
         )
     }
 
@@ -296,8 +298,10 @@ object JsonSerialization {
      * Código de texto do treino: JSON compacto -> gzip -> Base64.
      * Sem a compressão, um treino comum passa do limite de dados de um QR Code.
      */
-    fun sharePackageToBase64(pkg: WorkoutSharePackage): String {
-        val json = sharePackageToJsonObject(pkg).toString()
+    fun sharePackageToBase64(pkg: WorkoutSharePackage): String = encodeCode(sharePackageToJsonObject(pkg))
+
+    private fun encodeCode(content: JSONObject): String {
+        val json = content.toString()
         val buffer = ByteArrayOutputStream()
         GZIPOutputStream(buffer).use { it.write(json.toByteArray(StandardCharsets.UTF_8)) }
         return Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP)
@@ -332,6 +336,19 @@ object JsonSerialization {
     }
 
     private val CODE_REGEX = Regex("[A-Za-z0-9+/]{40,}={0,2}")
+
+    /** Código de um treino realizado, para quem acompanha o aluno importar. */
+    fun sessionToBase64(session: WorkoutSession): String =
+        encodeCode(JSONObject().put("versao", 1).put("tipo", SESSION_TYPE).put("registro", sessionToJson(session)))
+
+    /** Aceita o código sozinho ou a mensagem inteira em que ele veio. */
+    fun parseSession(rawInput: String): Result<WorkoutSession> = runCatching {
+        val root = JSONObject(extractJson(rawInput))
+        require(root.optString("tipo") == SESSION_TYPE) { "não é um treino realizado" }
+        sessionFromJson(root.getJSONObject("registro")).also { require(it.exercicios.isNotEmpty()) { "treino vazio" } }
+    }
+
+    private const val SESSION_TYPE = "FITTREINO_REGISTRO"
 
     fun parseSharePackage(rawInput: String): Result<WorkoutSharePackage> {
         return try {
