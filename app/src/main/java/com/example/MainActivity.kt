@@ -42,8 +42,6 @@ import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.ReplaceExerciseScreen
 import com.example.ui.screens.BodyEditorScreen
 import com.example.ui.screens.SessionEditorScreen
-import com.example.ui.screens.StudentScreen
-import com.example.ui.screens.StudentsScreen
 import com.example.ui.screens.ShareScreen
 import com.example.ui.screens.VisitEditorScreen
 import com.example.ui.screens.VisitsScreen
@@ -94,8 +92,6 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val PROGRESS_STATE = "progress"
-private const val STUDENTS_STATE = "students"
-private const val STUDENT_STATE = "student"
 
 @Composable
 fun FitTreinoApp(viewModel: FitTreinoViewModel) {
@@ -109,8 +105,6 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val showActiveWorkout by viewModel.showActiveWorkout.collectAsState()
     val activeWorkout by viewModel.repository.activeWorkout.collectAsState()
     val showProgress by viewModel.showProgress.collectAsState()
-    val showStudents by viewModel.showStudents.collectAsState()
-    val studentInView by viewModel.studentInView.collectAsState()
     val sessionDraft by viewModel.sessionDraft.collectAsState()
     val showBodyEditor by viewModel.showBodyEditor.collectAsState()
     val exerciseToReplace by viewModel.exerciseToReplace.collectAsState()
@@ -133,10 +127,7 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
 
     // Ao voltar de uma edição, a tela continua na mesma aba e posição; só ao fechá-la recomeça do início
     LaunchedEffect(showProgress) { if (!showProgress) tabStateHolder.removeState(PROGRESS_STATE) }
-    LaunchedEffect(showStudents) { if (!showStudents) tabStateHolder.removeState(STUDENTS_STATE) }
-    LaunchedEffect(studentInView) { if (studentInView == null) tabStateHolder.removeState(STUDENT_STATE) }
 
-    val student = studentInView
     val workoutInView = viewingWorkout
     val replacing = exerciseToReplace
     when {
@@ -172,14 +163,6 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
         }
 
         replacing != null -> ReplaceExerciseScreen(viewModel = viewModel, exercise = replacing, snackbarHostState = snackbarHostState)
-
-        showStudents -> tabStateHolder.SaveableStateProvider(student?.let { STUDENT_STATE } ?: STUDENTS_STATE) {
-            if (student != null) {
-                StudentScreen(viewModel, student, snackbarHostState)
-            } else {
-                StudentsScreen(viewModel, snackbarHostState)
-            }
-        }
 
         else -> Scaffold(
             containerColor = MaterialTheme.colorScheme.background,

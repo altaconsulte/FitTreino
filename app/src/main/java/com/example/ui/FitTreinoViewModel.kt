@@ -187,13 +187,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _visitEditing = MutableStateFlow<Visit?>(null)
     val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
 
-    // Alunos: a lista, e a referência aberta por cima dela
-    private val _showStudents = MutableStateFlow(false)
-    val showStudents: StateFlow<Boolean> = _showStudents.asStateFlow()
-
-    private val _studentInView = MutableStateFlow<String?>(null)
-    val studentInView: StateFlow<String?> = _studentInView.asStateFlow()
-
     // Correção de um treino feito
     private val _sessionDraft = MutableStateFlow<SessionDraft?>(null)
     val sessionDraft: StateFlow<SessionDraft?> = _sessionDraft.asStateFlow()
@@ -655,19 +648,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         postFeedback("Visita excluída.") { repository.saveVisit(visit) }
     }
 
-    fun openStudents() {
-        _showStudents.value = true
-    }
-
-    fun openStudent(reference: String) {
-        _studentInView.value = reference
-    }
-
-    /** Da página de um aluno volta para a lista, e dela para Visitas. */
-    fun closeStudents() {
-        if (_studentInView.value != null) _studentInView.value = null else _showStudents.value = false
-    }
-
     /** Abre como visita o treino que um aluno fez e enviou, para conferir, avaliar e salvar. */
     private fun receiveSession(session: WorkoutSession) {
         val saved = repository.visits.value.find { it.treino?.id == session.id }
@@ -744,8 +724,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _viewingWorkout.value = null
         _showActiveWorkout.value = false
         _showProgress.value = false
-        _studentInView.value = null
-        _showStudents.value = false
         _showSettingsDialog.value = false
         _showQrDialog.value = false
         _currentTab.value = BottomTab.COMPARTILHAR

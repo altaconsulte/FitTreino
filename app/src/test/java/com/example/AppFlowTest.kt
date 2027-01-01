@@ -331,15 +331,6 @@ class AppFlowTest {
         assertEquals(visit, viewModel.repository.visits.value.single())
         val reply = sharedText()
 
-        // A página do aluno reúne a visita e a evolução
-        tap("btn_open_students")
-        tap("student_João")
-        rule.onNodeWithTag("visit_card_${visit.id}").assertIsDisplayed()
-        tap("tab_student_evolucao")
-        rule.onNodeWithTag("progress_value").assertIsDisplayed()
-        tap("btn_close_students")
-        tap("btn_close_students")
-
         // A resposta volta para o treino do aluno, pelo mesmo lugar
         receive(reply)
         rule.onNodeWithTag("session_card_${session.id}").assertIsDisplayed()
