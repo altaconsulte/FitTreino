@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
@@ -39,7 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
 import kotlin.math.hypot
@@ -96,10 +99,24 @@ private class FigurePalette(val body: Color, val far: Color, val gear: Color, va
     }
 }
 
+private fun lightPalette(background: Color) =
+    FigurePalette(Color(0xFF1E2B4F), Color(0xFF94A0BD), Color(0xFFC6CEDF), Color(0xFF7F8CAC), Color(0xFFD2342C), background)
+
+/** Posição final do exercício em uma imagem de papel branco. Não desenha nada se ele não tem figura. */
+fun drawExerciseFigure(context: Context, exerciseId: String, canvas: android.graphics.Canvas, left: Float, top: Float, side: Float) {
+    val shapes = ExerciseFigures.find(context, exerciseId)?.last() ?: return
+    canvas.save()
+    canvas.translate(left, top)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(canvas), Size(side, side)) {
+        drawFigure(shapes, personArea(shapes), lightPalette(Color.White))
+    }
+    canvas.restore()
+}
+
 @Composable
 private fun figurePalette(background: Color): FigurePalette =
     if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
-        FigurePalette(Color(0xFF1E2B4F), Color(0xFF94A0BD), Color(0xFFC6CEDF), Color(0xFF7F8CAC), Color(0xFFD2342C), background)
+        lightPalette(background)
     } else {
         FigurePalette(Color(0xFFE6ECFA), Color(0xFF8391B8), Color(0xFF45537A), Color(0xFF7685AB), Color(0xFFFF6B5E), background)
     }

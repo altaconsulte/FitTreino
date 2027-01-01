@@ -69,7 +69,7 @@ class ExampleRobolectricTest {
         val substitute = Exercise(nome = "Exercício Substituto", grupoMuscular = MuscleGroup.COSTAS)
         repository.addExercise(substitute)
 
-        repository.replaceExerciseInWorkouts(ex.id, substitute.id)
+        repository.replaceExercise(repository.exercises.value.first { it.id == ex.id }, repository.exercises.value.first { it.id == substitute.id }, sameMovement = true, deleteOld = true)
 
         // Verify the original exercise is removed and workout now references the new one
         val updatedWorkout = repository.workouts.value.find { it.id == workout.id }

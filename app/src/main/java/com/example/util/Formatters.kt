@@ -1,6 +1,8 @@
 package com.example.util
 
+import com.example.model.ComboPosition
 import com.example.model.LoadUnit
+import com.example.model.WorkoutExerciseRef
 import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -33,7 +35,21 @@ fun Double?.sanitizeCarga(): Double? =
     this?.takeIf { it.isFinite() && it >= 0 }?.coerceAtMost(Limits.CARGA_MAX)
 
 fun cargaLabel(carga: Double?, unidade: LoadUnit = LoadUnit()): String =
-    if (carga != null && carga > 0) "${carga.formatCarga()} ${unidade.symbol}" else "Livre"
+    if (carga != null && carga > 0) "${carga.formatCarga()} ${unidade.symbol}" else if (unidade.cardio) "–" else "Livre"
+
+/** Nome do campo ao lado das repetições. */
+fun LoadUnit.fieldLabel(): String = if (cardio) "Km" else if (emUnidades) "Unidades" else "Peso (kg)"
+
+/** "10-12", ou "20 min" no cardio. */
+fun WorkoutExerciseRef.repsLabel(): String =
+    if (unidade.cardio && repeticoes.all { it.isDigit() }) "$repeticoes min" else repeticoes
+
+/** Nos exercícios combinados só há intervalo depois do último. */
+fun WorkoutExerciseRef.intervalLabel(position: ComboPosition?): String = when {
+    position != null && !position.isLast -> "sem"
+    descansoSegundos == 0 -> "–"
+    else -> "${descansoSegundos}s"
+}
 
 /** "≈ 25 kg", ou null se o peso já está em quilos ou não há estimativa. */
 fun estimatedKgLabel(carga: Double?, unidade: LoadUnit): String? =

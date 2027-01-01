@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
@@ -23,22 +25,30 @@ import com.example.util.formatCarga
 import com.example.util.parseCarga
 
 /** Escolha entre kg e unidades da máquina, com a estimativa de quanto vale cada unidade. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoadUnitPanel(
     unit: LoadUnit,
     carga: Double?,
     onChange: (LoadUnit) -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Oferece também minutos e distância, para exercícios de cardio. */
+    allowCardio: Boolean = false
 ) {
     var estimate by remember { mutableStateOf(unit.kgPorUnidade?.formatCarga().orEmpty()) }
     fun choose(inUnits: Boolean) = onChange(LoadUnit(inUnits, if (inUnits) parseCarga(estimate)?.takeIf { it > 0 } else null))
 
     Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Peso em", style = MaterialTheme.typography.bodyMedium)
+        // Com letra grande as opções não cabem em uma linha só
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (allowCardio) "Anotar em" else "Peso em",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
             FilterChip(
-                selected = !unit.emUnidades,
+                selected = !unit.emUnidades && !unit.cardio,
                 onClick = { choose(false) },
                 label = { Text("kg") },
                 modifier = Modifier.testTag("${testTag}_kg")
@@ -49,6 +59,14 @@ fun LoadUnitPanel(
                 label = { Text("Unidades") },
                 modifier = Modifier.testTag("${testTag}_unidades")
             )
+            if (allowCardio) {
+                FilterChip(
+                    selected = unit.cardio,
+                    onClick = { onChange(LoadUnit.CARDIO) },
+                    label = { Text("Min e km") },
+                    modifier = Modifier.testTag("${testTag}_cardio")
+                )
+            }
         }
         if (unit.emUnidades) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

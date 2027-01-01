@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,8 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.example.data.ExerciseCatalog
+import com.example.data.FitTreinoRepository
 import com.example.model.Exercise
 import com.example.model.MuscleGroup
+import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.ExerciseThumbnail
 import com.example.ui.components.PrimaryButton
@@ -37,6 +45,9 @@ import com.example.ui.components.SearchField
 import com.example.ui.components.SecondaryButton
 import com.example.util.alphabetical
 import com.example.util.matching
+import com.example.util.mostSimilarTo
+import com.example.util.namesLookAlike
+import com.example.util.normalizedForSearch
 import com.example.util.plural
 
 /** Escolha dos exercícios que compõem um treino. */
@@ -84,34 +95,126 @@ fun ExercisePickerScreen(
     }
 }
 
-/** Escolha do substituto antes de excluir um exercício usado em treinos. */
+/** Escolha de um exercício para entrar no lugar de outro em todo o app. */
 @Composable
-fun ReplaceExerciseScreen(
-    exercise: Exercise,
-    candidates: List<Exercise>,
-    snackbarHostState: SnackbarHostState,
-    onSelect: (Exercise) -> Unit,
-    onDismiss: () -> Unit
-) {
+fun ReplaceExerciseScreen(viewModel: FitTreinoViewModel, exercise: Exercise, snackbarHostState: SnackbarHostState) {
+    val candidates = remember(exercise) { viewModel.repository.replacementsFor(exercise).mostSimilarTo(exercise) }
+    val mustDelete = viewModel.exercisePendingDelete.collectAsState().value != null
+    var chosen by remember { mutableStateOf<Exercise?>(null) }
+
     ExerciseSearchList(
         title = "Escolher substituto",
-        subtitle = "Ele entra no lugar de \"${exercise.nome}\" em todos os treinos, e o original é excluído.",
-        exercises = remember(candidates) { candidates.alphabetical() },
+        subtitle = "Ele entra no lugar de \"${exercise.nome}\". Os de nome parecido vêm primeiro.",
+        exercises = candidates,
         snackbarHostState = snackbarHostState,
-        onDismiss = onDismiss,
+        onDismiss = { viewModel.dismissReplaceExercise() },
         bottomBar = {
-            SecondaryButton(text = "Cancelar", onClick = onDismiss, modifier = Modifier.weight(1f))
+            SecondaryButton(text = "Cancelar", onClick = { viewModel.dismissReplaceExercise() }, modifier = Modifier.weight(1f))
         }
     ) { candidate ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onSelect(candidate) }
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .clickable { chosen = candidate }
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .testTag("replacement_${candidate.id}")
         ) {
             ExerciseThumbnail(candidate, modifier = Modifier.padding(end = 12.dp), size = 48.dp, openOnClick = false)
             ExerciseSummary(candidate)
+        }
+    }
+
+    chosen?.let { new ->
+        ConfirmReplaceDialog(
+            old = exercise,
+            new = new,
+            usage = remember(exercise) { viewModel.repository.usageOf(exercise) },
+            // Dois exercícios com o mesmo nome confundiriam, então o antigo sai
+            mustDelete = mustDelete || new.nome.normalizedForSearch() == exercise.nome.normalizedForSearch(),
+            onConfirm = { same, delete -> viewModel.confirmReplaceExercise(new, same, delete) },
+            onDismiss = { chosen = null }
+        )
+    }
+}
+
+@Composable
+private fun ConfirmReplaceDialog(
+    old: Exercise,
+    new: Exercise,
+    usage: FitTreinoRepository.ExerciseUsage,
+    mustDelete: Boolean,
+    onConfirm: (sameMovement: Boolean, deleteOld: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    // Juntar históricos de movimentos diferentes não tem volta, então na dúvida fica desmarcado
+    val alike = remember(old, new) { namesLookAlike(old.nome, new.nome) }
+    var sameMovement by rememberSaveable { mutableStateOf(alike) }
+    // Um exercício criado pela pessoa fica sem uso depois da troca; os da biblioteca podem servir de novo
+    var deleteOld by rememberSaveable { mutableStateOf(mustDelete || !ExerciseCatalog.isLibraryId(old.id)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Substituir exercício?", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Sai \"${old.nome}\" e entra \"${new.nome}\", com as mesmas séries, repetições e intervalo.")
+                Text(
+                    text = "Usado em ${plural(usage.workouts, "treino", "treinos")}, " +
+                        "${plural(usage.sessions, "registro do histórico", "registros do histórico")} e " +
+                        "${plural(usage.visits, "visita", "visitas")}.",
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                CheckRow(
+                    checked = sameMovement,
+                    onChange = { sameMovement = it },
+                    title = "É o mesmo exercício",
+                    detail = "Leva junto o peso, o histórico, a evolução e as visitas. " +
+                        if (alike) "Desmarque se for um exercício diferente." else "Os nomes são diferentes: marque só se for o mesmo movimento.",
+                    modifier = Modifier.testTag("check_same_movement")
+                )
+                if (!mustDelete) {
+                    CheckRow(
+                        checked = deleteOld,
+                        onChange = { deleteOld = it },
+                        title = "Excluir o antigo da biblioteca",
+                        modifier = Modifier.testTag("check_delete_old")
+                    )
+                } else {
+                    Text("O antigo será excluído da biblioteca.", modifier = Modifier.padding(top = 6.dp))
+                }
+                Text("Não pode ser desfeito.", modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(sameMovement, mustDelete || deleteOld) },
+                modifier = Modifier.testTag("btn_confirm_replace")
+            ) { Text("Substituir") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun CheckRow(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(vertical = 8.dp)
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(modifier = Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

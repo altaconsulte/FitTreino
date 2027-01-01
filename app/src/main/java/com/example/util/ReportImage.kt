@@ -26,33 +26,61 @@ private const val SESSION_ROW = 42f
 private const val SECTION_TITLE = 74f
 
 // Sempre claro, como papel, mesmo com o app no tema escuro
-private val Ink = Color.rgb(0x1E, 0x2B, 0x4F)
-private val Muted = Color.rgb(0x54, 0x61, 0x7F)
-private val Hairline = Color.rgb(0xC9, 0xD3, 0xE8)
-private val Accent = Color.rgb(0xC0, 0x2A, 0x23)
+internal val Ink = Color.rgb(0x1E, 0x2B, 0x4F)
+internal val Muted = Color.rgb(0x54, 0x61, 0x7F)
+internal val Hairline = Color.rgb(0xC9, 0xD3, 0xE8)
+internal val Accent = Color.rgb(0xC0, 0x2A, 0x23)
 
-private class ReportPage(private val canvas: Canvas) {
+internal class ReportPage(private val canvas: Canvas) {
     private val regular = Typeface.create("sans-serif", Typeface.NORMAL)
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val serif = Typeface.create(Typeface.SERIF, Typeface.BOLD)
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** [y] é a linha de base. O que passar de [maxWidth] termina em reticências. */
     fun text(
         value: String, x: Float, y: Float, size: Float,
-        color: Int = Ink, bold: Boolean = false, alignRight: Boolean = false, maxWidth: Float = RIGHT - MARGIN
+        color: Int = Ink, bold: Boolean = false, alignRight: Boolean = false, maxWidth: Float = RIGHT - MARGIN, title: Boolean = false
     ) {
-        textPaint.typeface = if (bold) medium else regular
+        textPaint.typeface = if (title) serif else if (bold) medium else regular
         textPaint.textSize = size
         textPaint.color = color
         val fitted = TextUtils.ellipsize(value, textPaint, maxWidth, TextUtils.TruncateAt.END).toString()
         canvas.drawText(fitted, if (alignRight) x - textPaint.measureText(fitted) else x, y, textPaint)
     }
 
-    fun line(y: Float) {
+    fun textCentered(value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, maxWidth: Float) {
+        textPaint.typeface = if (bold) medium else regular
+        textPaint.textSize = size
+        text(value, x - textPaint.measureText(value).coerceAtMost(maxWidth) / 2, y, size, color, bold, maxWidth = maxWidth)
+    }
+
+    fun line(y: Float) = box(MARGIN, y, RIGHT, y + 2f, Hairline)
+
+    fun box(left: Float, top: Float, right: Float, bottom: Float, color: Int) {
         shapePaint.style = Paint.Style.FILL
-        shapePaint.color = Hairline
-        canvas.drawRect(MARGIN, y, RIGHT, y + 2f, shapePaint)
+        shapePaint.color = color
+        canvas.drawRect(left, top, right, bottom, shapePaint)
+    }
+
+    /** Quebra [value] em até [maxLines] linhas; a última termina em reticências se faltar espaço. */
+    fun wrap(value: String, size: Float, maxWidth: Float, maxLines: Int): List<String> {
+        textPaint.typeface = regular
+        textPaint.textSize = size
+        val lines = mutableListOf<String>()
+        var rest = value.replace(Regex("\\s+"), " ").trim()
+        while (rest.isNotEmpty() && lines.size < maxLines) {
+            val fits = textPaint.breakText(rest, true, maxWidth, null)
+            if (fits >= rest.length || lines.size == maxLines - 1) {
+                lines += rest
+                break
+            }
+            val cut = rest.lastIndexOf(' ', fits).takeIf { it > 0 } ?: fits.coerceAtLeast(1)
+            lines += rest.substring(0, cut).trim()
+            rest = rest.substring(cut).trim()
+        }
+        return lines
     }
 
     fun sparkline(values: List<Double>, left: Float, top: Float, width: Float, height: Float) {
@@ -165,12 +193,22 @@ fun TrainingReport.writeImage(context: Context): Uri {
     return FileProvider.getUriForFile(context, "${context.packageName}.arquivos", file)
 }
 
-fun Context.shareImage(uri: Uri, chooserTitle: String) {
-    val sendIntent = Intent(Intent.ACTION_SEND)
-        .setType("image/png")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+/** Onde o app de câmera grava a foto do QR Code; cada foto substitui a anterior. */
+fun Context.temporaryPhotoUri(): Uri {
+    val folder = File(cacheDir, "relatorios").apply { mkdirs() }
+    return FileProvider.getUriForFile(this, "$packageName.arquivos", File(folder, "qr-code.jpg"))
+}
+
+fun Context.shareImage(uri: Uri, chooserTitle: String) = shareImages(listOf(uri), "image/png", chooserTitle)
+
+fun Context.shareImages(uris: List<Uri>, type: String, chooserTitle: String) {
+    val sendIntent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+    }
+    sendIntent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // Necessário para a prévia da imagem na tela de compartilhamento
-    sendIntent.clipData = ClipData.newRawUri(null, uri)
+    sendIntent.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
     startActivity(Intent.createChooser(sendIntent, chooserTitle))
 }

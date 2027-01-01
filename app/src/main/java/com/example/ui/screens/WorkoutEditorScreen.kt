@@ -2,16 +2,19 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -31,20 +34,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.example.model.ComboPosition
 import com.example.model.Exercise
+import com.example.model.MuscleGroup
 import com.example.model.WorkoutExerciseRef
+import com.example.model.comboPositions
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.components.ComboLabel
 import com.example.ui.components.CompactField
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.LoadUnitPanel
 import com.example.ui.components.PrimaryButton
+import com.example.ui.components.dragHandle
+import com.example.ui.components.rememberReorderState
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.cardBorder
 import com.example.util.Limits
+import com.example.util.fieldLabel
 import com.example.util.formatCarga
 import com.example.util.parseCarga
 
@@ -90,8 +106,15 @@ fun WorkoutEditorScreen(
             )
         }
     ) { contentModifier ->
+        val listState = rememberLazyListState()
+        val keys = remember(refs) { refs.stableKeys() }
+        val combos = remember(refs) { refs.comboPositions() }
+        val reorder = rememberReorderState(listState, isMovable = { (it as? String)?.startsWith(REF_KEY) == true }) { from, to ->
+            viewModel.moveExerciseInWorkoutEditor(from - FIXED_ITEMS, to - FIXED_ITEMS)
+        }
         LazyColumn(
-            modifier = contentModifier,
+            state = listState,
+            modifier = contentModifier.testTag("workout_editor_list"),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -149,19 +172,47 @@ fun WorkoutEditorScreen(
                     )
                 }
             }
-            itemsIndexed(refs, key = { index, ref -> "${ref.exercicioId}-$index" }) { index, ref ->
+            itemsIndexed(refs, key = { index, _ -> keys[index] }) { index, ref ->
+                val dragging = reorder.draggedKey == keys[index]
                 WorkoutRefEditorItem(
                     index = index,
                     totalCount = refs.size,
                     ref = ref,
+                    combo = combos[index],
                     exercise = exerciseMap[ref.exercicioId],
+                    handle = Modifier.dragHandle(reorder, keys[index]),
                     onMoveUp = { viewModel.moveExerciseInWorkoutEditor(index, index - 1) },
                     onMoveDown = { viewModel.moveExerciseInWorkoutEditor(index, index + 1) },
+                    onToggleCombo = { viewModel.toggleComboInWorkoutEditor(index) },
                     onRemove = { viewModel.removeExerciseFromWorkoutEditor(index) },
-                    onUpdateRef = { viewModel.updateWorkoutRefOverride(index, it) }
+                    onUpdateRef = { viewModel.updateWorkoutRefOverride(index, it) },
+                    modifier = if (dragging) {
+                        Modifier
+                            .zIndex(1f)
+                            .graphicsLayer {
+                                translationY = reorder.offset
+                                shadowElevation = 8.dp.toPx()
+                            }
+                    } else {
+                        Modifier.animateItem()
+                    }
                 )
             }
         }
+    }
+}
+
+private const val REF_KEY = "ref-"
+
+/** Nome, descrição e título, que vêm antes dos exercícios na lista. */
+private const val FIXED_ITEMS = 3
+
+/** Seguem o exercício quando ele muda de lugar; a contagem separa um exercício repetido. */
+private fun List<WorkoutExerciseRef>.stableKeys(): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return map { ref ->
+        val count = seen.merge(ref.exercicioId, 1, Int::plus)
+        "$REF_KEY${ref.exercicioId}-$count"
     }
 }
 
@@ -170,38 +221,61 @@ fun WorkoutRefEditorItem(
     index: Int,
     totalCount: Int,
     ref: WorkoutExerciseRef,
+    combo: ComboPosition?,
     exercise: Exercise?,
+    handle: Modifier,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    onToggleCombo: () -> Unit,
     onRemove: () -> Unit,
     onUpdateRef: (WorkoutExerciseRef) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // O texto digitado fica separado do valor salvo, para o campo poder ficar vazio durante a edição
     var series by remember(totalCount) { mutableStateOf(ref.series.toString()) }
-    var reps by remember(totalCount) { mutableStateOf(ref.repeticoes) }
-    var carga by remember(totalCount) { mutableStateOf(ref.carga?.formatCarga().orEmpty()) }
+    var reps by remember(totalCount, ref.unidade.cardio) { mutableStateOf(ref.repeticoes) }
+    var carga by remember(totalCount, ref.unidade.cardio) { mutableStateOf(ref.carga?.formatCarga().orEmpty()) }
     var descanso by remember(totalCount) { mutableStateOf(ref.descansoSegundos.toString()) }
+
+    val cardio = ref.unidade.cardio
+    val defaultReps = if (cardio) WorkoutExerciseRef.DEFAULT_MINUTOS else WorkoutExerciseRef.DEFAULT_REPETICOES
+    val name = exercise?.nome ?: "Exercício indisponível"
+    val joinedToNext = combo != null && !combo.isLast
 
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = cardBorder(),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("workout_ref_$index")
     ) {
-        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 10.dp)) {
+        Column(modifier = Modifier.padding(start = 4.dp, end = 14.dp, top = 0.dp, bottom = 6.dp)) {
+            if (combo?.isFirst == true) ComboLabel(combo, Modifier.padding(start = 10.dp, top = 4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = exercise?.nome ?: "Exercício indisponível",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
-                )
-                ItemAction(AppIcons.ArrowUpward, "Mover para cima", enabled = index > 0, onClick = onMoveUp)
-                ItemAction(AppIcons.ArrowDownward, "Mover para baixo", enabled = index < totalCount - 1, onClick = onMoveDown)
-                ItemAction(Icons.Default.Close, "Remover do treino", onClick = onRemove)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .then(handle)
+                        .semantics {
+                            contentDescription = "Arrastar $name para mudar a ordem"
+                            // Quem usa leitor de tela não consegue arrastar
+                            customActions = listOfNotNull(
+                                if (index > 0) CustomAccessibilityAction("Mover para cima") { onMoveUp(); true } else null,
+                                if (index < totalCount - 1) CustomAccessibilityAction("Mover para baixo") { onMoveDown(); true } else null
+                            )
+                        }
+                        .testTag("drag_ref_$index")
+                ) {
+                    Icon(AppIcons.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(text = name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                ItemAction(Icons.Default.Close, "Remover $name do treino", onClick = onRemove)
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(start = 10.dp)
             ) {
                 CompactField(
                     label = "Séries",
@@ -217,19 +291,19 @@ fun WorkoutRefEditorItem(
                     modifier = Modifier.weight(1f)
                 )
                 CompactField(
-                    label = "Repetições",
+                    label = if (cardio) "Minutos" else "Repetições",
                     value = reps,
-                    placeholder = WorkoutExerciseRef.DEFAULT_REPETICOES,
-                    onValueChange = {
-                        reps = it.take(12)
-                        onUpdateRef(ref.copy(repeticoes = reps.trim().ifEmpty { WorkoutExerciseRef.DEFAULT_REPETICOES }))
+                    placeholder = defaultReps,
+                    onValueChange = { text ->
+                        reps = if (cardio) text.filter { it.isDigit() }.take(3) else text.take(12)
+                        onUpdateRef(ref.copy(repeticoes = reps.trim().ifEmpty { defaultReps }))
                     },
-                    keyboardType = KeyboardType.Text,
+                    keyboardType = if (cardio) KeyboardType.Number else KeyboardType.Text,
                     testTag = "input_ref_reps_$index",
                     modifier = Modifier.weight(1.2f)
                 )
                 CompactField(
-                    label = if (ref.unidade.emUnidades) "Unidades" else "Peso (kg)",
+                    label = ref.unidade.fieldLabel(),
                     value = carga,
                     placeholder = "–",
                     onValueChange = { text ->
@@ -240,27 +314,51 @@ fun WorkoutRefEditorItem(
                     testTag = "input_ref_carga_$index",
                     modifier = Modifier.weight(1f)
                 )
-                CompactField(
-                    label = "Intervalo (s)",
-                    value = descanso,
-                    placeholder = WorkoutExerciseRef.DEFAULT_DESCANSO.toString(),
-                    onValueChange = { text ->
-                        descanso = text.filter { it.isDigit() }.take(4)
-                        val value = descanso.toIntOrNull() ?: WorkoutExerciseRef.DEFAULT_DESCANSO
-                        onUpdateRef(ref.copy(descansoSegundos = value.coerceIn(Limits.DESCANSO_SEGUNDOS)))
-                    },
-                    keyboardType = KeyboardType.Number,
-                    testTag = "input_ref_descanso_$index",
-                    modifier = Modifier.weight(1.2f)
-                )
+                // Combinado com o próximo, o intervalo só existe depois do último do grupo
+                if (joinedToNext) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1.2f)) {
+                        Text(
+                            text = "Intervalo",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.height(42.dp)) {
+                            Text("sem", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    CompactField(
+                        label = "Intervalo (s)",
+                        value = descanso,
+                        placeholder = WorkoutExerciseRef.DEFAULT_DESCANSO.toString(),
+                        onValueChange = { text ->
+                            descanso = text.filter { it.isDigit() }.take(4)
+                            val value = descanso.toIntOrNull() ?: WorkoutExerciseRef.DEFAULT_DESCANSO
+                            onUpdateRef(ref.copy(descansoSegundos = value.coerceIn(Limits.DESCANSO_SEGUNDOS)))
+                        },
+                        keyboardType = KeyboardType.Number,
+                        testTag = "input_ref_descanso_$index",
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
             }
             LoadUnitPanel(
                 unit = ref.unidade,
                 carga = ref.carga,
-                onChange = { onUpdateRef(ref.copy(unidade = it)) },
+                onChange = { onUpdateRef(ref.withUnit(it)) },
                 testTag = "ref_unidade_$index",
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(start = 10.dp, top = 2.dp),
+                allowCardio = cardio || exercise?.grupoMuscular == MuscleGroup.CARDIO
             )
+            if (index < totalCount - 1) {
+                TextButton(
+                    onClick = onToggleCombo,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.testTag("btn_combo_$index")
+                ) {
+                    Text(if (joinedToNext) "Separar do próximo" else "Fazer junto com o próximo (bi-set)")
+                }
+            }
         }
     }
 }

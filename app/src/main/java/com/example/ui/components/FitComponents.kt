@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +64,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.ComboPosition
+import com.example.ui.theme.isNarrow
 
 /** Ação principal da tela. Deve haver só uma por contexto. */
 @Composable
@@ -77,6 +80,7 @@ fun PrimaryButton(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         ButtonContent(text, icon)
@@ -100,9 +104,29 @@ fun SecondaryButton(
             1.5.dp,
             if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
         ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         ButtonContent(text, icon)
+    }
+}
+
+/** As duas ações do topo de uma aba, com texto e largas para serem vistas sem procurar. */
+@Composable
+fun TopActions(modifier: Modifier = Modifier, primary: @Composable (Modifier) -> Unit, secondary: @Composable (Modifier) -> Unit) {
+    val spaced = modifier
+        .fillMaxWidth()
+        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 6.dp)
+    if (isNarrow()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = spaced) {
+            primary(Modifier.fillMaxWidth())
+            secondary(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = spaced) {
+            primary(Modifier.weight(1f))
+            secondary(Modifier.weight(1f))
+        }
     }
 }
 
@@ -247,7 +271,7 @@ fun CompactField(
                         .height(40.dp)
                         .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 2.dp)
                 ) {
                     if (value.isEmpty()) {
                         Text(
@@ -404,4 +428,15 @@ fun EditorScaffold(
                 .padding(innerPadding)
         )
     }
+}
+
+/** Abre um grupo de exercícios feitos em sequência. */
+@Composable
+fun ComboLabel(combo: ComboPosition, modifier: Modifier = Modifier) {
+    Text(
+        text = "${combo.name}: ${combo.size} exercícios seguidos, sem intervalo",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = modifier
+    )
 }

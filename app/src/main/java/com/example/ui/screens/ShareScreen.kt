@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -44,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,10 +65,18 @@ import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.RadioRow
 import com.example.ui.components.SecondaryButton
+import com.example.ui.components.ShareSheetDialog
 import com.example.ui.icons.AppIcons
+import com.example.util.copiedText
 import com.example.util.plural
+import com.example.util.shareImages
 import com.example.util.shareText
+import com.example.util.temporaryPhotoUri
 import com.example.util.workoutInstructions
+import com.example.util.writeWorkoutSheet
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,11 +101,8 @@ fun ShareScreen(
 
     var sendStep by rememberSaveable { mutableIntStateOf(0) } // 0: fechado; 1: instruções; 2: código
 
-    val saveFileLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) viewModel.exportWorkoutFile(uri)
-    }
+    var choosingSheet by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(
@@ -125,7 +132,7 @@ fun ShareScreen(
                     if (qrBitmap != null) {
                         viewModel.openQrCodeDialog()
                     } else {
-                        viewModel.postFeedback("Este treino é grande demais para um QR Code. Envie o código ou o arquivo.")
+                        viewModel.postFeedback("Este treino é grande demais para um QR Code. Use Compartilhar.")
                     }
                 },
                 onCopyCode = { pkg ->
@@ -136,7 +143,7 @@ fun ShareScreen(
                     viewModel.postFeedback("Código copiado.")
                 },
                 onShareIntent = { sendStep = 1 },
-                onSaveFile = { pkg -> saveFileLauncher.launch(fileNameFor(pkg.treino)) }
+                onShareImage = { choosingSheet = true }
             )
         } else {
             ReceiveWorkoutTab(viewModel = viewModel)
@@ -168,6 +175,24 @@ fun ShareScreen(
         )
     }
 
+    if (choosingSheet && packageToSend != null) {
+        ShareSheetDialog(
+            pkg = packageToSend,
+            onShare = { size ->
+                choosingSheet = false
+                scope.launch {
+                    val uris = withContext(Dispatchers.IO) { runCatching { writeWorkoutSheet(context, packageToSend, size) }.getOrNull() }
+                    if (uris != null) {
+                        context.shareImages(uris, "image/jpeg", "Compartilhar ficha")
+                    } else {
+                        viewModel.postFeedback("Não foi possível criar a imagem. Verifique o espaço livre no celular.")
+                    }
+                }
+            },
+            onDismiss = { choosingSheet = false }
+        )
+    }
+
     val pkg = candidatePackage
     if (showImportPreview && pkg != null) {
         if (showConflictDialog && conflicts.isNotEmpty()) {
@@ -189,11 +214,6 @@ fun ShareScreen(
     }
 }
 
-private fun fileNameFor(workout: Workout): String {
-    val clean = workout.nome.replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').take(40)
-    return "${clean.ifEmpty { "treino" }}.json"
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareWorkoutTab(
@@ -204,7 +224,7 @@ fun ShareWorkoutTab(
     onShowQr: () -> Unit,
     onCopyCode: (WorkoutSharePackage) -> Unit,
     onShareIntent: (WorkoutSharePackage) -> Unit,
-    onSaveFile: (WorkoutSharePackage) -> Unit,
+    onShareImage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -260,6 +280,14 @@ fun ShareWorkoutTab(
                     .testTag("btn_share_intent")
             )
             SecondaryButton(
+                text = "Enviar como imagem (JPEG)",
+                icon = AppIcons.ListAlt,
+                onClick = onShareImage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("btn_share_sheet")
+            )
+            SecondaryButton(
                 text = "Mostrar QR Code",
                 icon = AppIcons.QrCode2,
                 onClick = onShowQr,
@@ -267,24 +295,14 @@ fun ShareWorkoutTab(
                     .fillMaxWidth()
                     .testTag("btn_open_qr_dialog")
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(
-                    text = "Copiar código",
-                    icon = AppIcons.ContentCopy,
-                    onClick = { onCopyCode(sharePackage) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("btn_copy_base64_code")
-                )
-                SecondaryButton(
-                    text = "Salvar arquivo",
-                    icon = AppIcons.Download,
-                    onClick = { onSaveFile(sharePackage) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("btn_download_json")
-                )
-            }
+            SecondaryButton(
+                text = "Copiar código",
+                icon = AppIcons.ContentCopy,
+                onClick = { onCopyCode(sharePackage) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("btn_copy_base64_code")
+            )
         }
     }
 }
@@ -300,6 +318,11 @@ fun ReceiveWorkoutTab(
     val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) viewModel.importWorkoutFile(uri)
     }
+    // A foto é tirada pelo app de câmera do celular, então o FitTreino não precisa de permissão
+    val photoUri = remember { context.temporaryPhotoUri() }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        if (taken) viewModel.importQrImage(photoUri)
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -309,14 +332,29 @@ fun ReceiveWorkoutTab(
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Text(
-            text = "Cole a mensagem ou o código que você recebeu. Se for um QR Code, leia com a câmera do celular e cole o texto aqui.",
+            text = "Serve para um treino novo, o treino que um aluno fez ou a avaliação do personal: o app reconhece qual é. " +
+                "Cole a mensagem inteira, ou fotografe o QR Code na tela do outro celular.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SecondaryButton(
+            text = "Ler QR Code com a câmera",
+            icon = AppIcons.QrCode2,
+            onClick = {
+                try {
+                    cameraLauncher.launch(photoUri)
+                } catch (_: ActivityNotFoundException) {
+                    viewModel.postFeedback("Não encontrei um aplicativo de câmera neste celular.")
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("btn_scan_qr")
         )
         OutlinedTextField(
             value = codeInput,
             onValueChange = { codeInput = it },
-            label = { Text("Código do treino") },
+            label = { Text("Mensagem ou código recebido") },
             minLines = 4,
             maxLines = 6,
             shape = MaterialTheme.shapes.medium,
@@ -329,11 +367,8 @@ fun ReceiveWorkoutTab(
                 text = "Colar",
                 icon = AppIcons.ContentPaste,
                 onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val text = clipboard.primaryClip
-                        ?.takeIf { it.itemCount > 0 }
-                        ?.getItemAt(0)?.text?.toString()
-                    if (text.isNullOrBlank()) {
+                    val text = context.copiedText()
+                    if (text == null) {
                         viewModel.postFeedback("Não há texto copiado.")
                     } else {
                         codeInput = text
@@ -353,7 +388,7 @@ fun ReceiveWorkoutTab(
             )
         }
         PrimaryButton(
-            text = "Ver treino",
+            text = "Abrir",
             onClick = { viewModel.analyzeImportPayload(codeInput) },
             enabled = codeInput.isNotBlank(),
             modifier = Modifier
@@ -425,7 +460,8 @@ private fun QrCodeDialog(workoutName: String, bitmap: Bitmap, onDismiss: () -> U
                         .padding(8.dp)
                 )
                 Text(
-                    text = "Quem recebe lê com a câmera do celular, copia o texto e cola em Compartilhar > Receber.",
+                    text = "Quem recebe precisa ter o FitTreino atualizado. Basta apontar a câmera do celular e abrir o link. " +
+                        "Se a câmera não abrir, use Compartilhar > Receber > Ler QR Code no FitTreino.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 16.dp)
                 )

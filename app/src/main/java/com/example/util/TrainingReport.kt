@@ -76,6 +76,8 @@ fun trainingReport(
                 ?.let { points -> ExerciseEvolution(log.nome, metric, points.map { it.value }) }
             listOf(ProgressMetric.CARGA, ProgressMetric.UNIDADES).mapNotNull(::evolution).maxByOrNull { it.values.size }
                 ?: evolution(ProgressMetric.REPETICOES)
+                ?: evolution(ProgressMetric.MINUTOS)
+                ?: evolution(ProgressMetric.DISTANCIA)
         }
         .sortedWith(compareByDescending<ExerciseEvolution> { it.values.size }.thenBy { it.nome.lowercase() })
     return TrainingReport(treino ?: renamed.map { it.treinoNome }.distinct().singleOrNull(), renamed, evolution)
@@ -113,4 +115,15 @@ fun TrainingReport.toMessage(maxChars: Int = Limits.MENSAGEM_CHARS): String {
     val omitted = entries.size - kept.size
     val note = if (omitted > 0) plural(omitted, "treino mais antigo não coube", "treinos mais antigos não couberam") + "\n\n" else ""
     return (header + note + kept.joinToString("\n")).trimEnd()
+}
+
+/** "Total: 4.870 kg", dizendo quando é estimado e o que ficou de fora por estar em unidades. */
+fun WorkoutSession.weightSummary(): String? {
+    val total = volume()
+    val missing = setsWithoutKg()
+    val estimated = exercicios.any { it.unidade.emUnidades && it.valueOf(ProgressMetric.VOLUME) != null }
+    return listOfNotNull(
+        if (total > 0) "Total: ${wholeNumber(total)} kg" + (if (estimated) " (estimado)" else "") else null,
+        if (missing > 0) plural(missing, "série em unidades, sem kg", "séries em unidades, sem kg") else null
+    ).joinToString(" · ").ifEmpty { null }
 }

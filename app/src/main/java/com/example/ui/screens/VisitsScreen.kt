@@ -51,15 +51,19 @@ import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
+import com.example.ui.components.SecondaryButton
+import com.example.ui.components.TopActions
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.cardBorder
 import com.example.util.Limits
+import com.example.util.evaluationMessage
 import com.example.util.formatDateWithWeekday
 import com.example.util.formatDuration
 import com.example.util.shareText
 import com.example.util.timeLabel
 import com.example.util.visitsMessage
 import com.example.util.visitsSummary
+import com.example.util.weightSummary
 
 @Composable
 fun VisitsScreen(
@@ -71,88 +75,79 @@ fun VisitsScreen(
     val filter by viewModel.visitFilter.collectAsState()
     val filtered = remember(visits, filter) { visits.filter(filter::matches) }
 
-    var pendingDelete by remember { mutableStateOf<Visit?>(null) }
     var showShare by rememberSaveable { mutableStateOf(false) }
 
-    if (visits.isEmpty()) {
-        EmptyState(
-            icon = AppIcons.EventAvailable,
-            title = "Nenhuma visita registrada",
-            message = "Anote suas idas à academia, ou as dos seus alunos, com data, horário e observações.",
-            modifier = modifier,
-            action = {
+    Column(modifier = modifier.fillMaxSize()) {
+        TopActions(
+            primary = {
                 PrimaryButton(
                     text = "Registrar visita",
                     icon = Icons.Default.Add,
                     onClick = { viewModel.openCreateVisit() },
-                    modifier = Modifier.testTag("btn_empty_add_visit")
+                    modifier = it.testTag("fab_add_visit")
                 )
-            }
-        )
-        return
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("visits_list")
-    ) {
-        item(key = "filtros") {
-            VisitFilters(filter = filter, onChange = { viewModel.setVisitFilter(it) })
-        }
-        item(key = "resumo") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = visitsSummary(filtered),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    onClick = { showShare = true },
-                    enabled = filtered.isNotEmpty(),
-                    modifier = Modifier.testTag("btn_share_visits")
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Compartilhar")
-                }
-            }
-        }
-        if (filtered.isEmpty()) {
-            item(key = "vazio") {
-                Text(
-                    text = "Nenhuma visita com esse filtro.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp)
-                )
-            }
-        }
-        items(filtered, key = { "visita-${it.id}" }) { visit ->
-            VisitCard(
-                visit = visit,
-                onEdit = { viewModel.openEditVisit(visit) },
-                onDelete = { pendingDelete = visit }
-            )
-        }
-    }
-
-    pendingDelete?.let { visit ->
-        ConfirmDialog(
-            title = "Excluir visita?",
-            message = "A visita de ${formatDateWithWeekday(visit.data)} será apagada.",
-            confirmLabel = "Excluir",
-            onConfirm = {
-                viewModel.deleteVisit(visit)
-                pendingDelete = null
             },
-            onDismiss = { pendingDelete = null }
+            secondary = {
+                SecondaryButton(
+                    text = "Alunos",
+                    icon = AppIcons.Group,
+                    onClick = { viewModel.openStudents() },
+                    modifier = it.testTag("btn_open_students")
+                )
+            }
         )
+        if (visits.isEmpty()) {
+            EmptyState(
+                icon = AppIcons.EventAvailable,
+                title = "Nenhuma visita registrada",
+                message = "Anote suas idas à academia, ou as dos seus alunos. Para avaliar o treino que um " +
+                    "aluno enviou, use Compartilhar > Receber."
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("visits_list")
+            ) {
+                item(key = "filtros") {
+                    VisitFilters(filter = filter, onChange = { viewModel.setVisitFilter(it) })
+                }
+                item(key = "resumo") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = visitsSummary(filtered),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { showShare = true },
+                            enabled = filtered.isNotEmpty(),
+                            modifier = Modifier.testTag("btn_share_visits")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Compartilhar")
+                        }
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    item(key = "vazio") {
+                        Text(
+                            text = "Nenhuma visita com esse filtro.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp)
+                        )
+                    }
+                }
+                items(filtered, key = { "visita-${it.id}" }) { visit -> VisitItem(viewModel, visit) }
+            }
+        }
     }
 
     if (showShare && filtered.isNotEmpty()) {
@@ -175,7 +170,7 @@ fun VisitsScreen(
 
 @Composable
 private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SearchField(
             value = filter.referencia,
             onValueChange = { onChange(filter.copy(referencia = it)) },
@@ -205,8 +200,38 @@ private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
     }
 }
 
+/** Cartão da visita com as suas ações, usado em Visitas e na página do aluno. */
 @Composable
-private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
+    val context = LocalContext.current
+    var confirmDelete by remember { mutableStateOf(false) }
+    val session = visit.treino
+    VisitCard(
+        visit = visit,
+        onEdit = { viewModel.openEditVisit(visit) },
+        onSendEvaluation = if (session != null && visit.observacao.isNotBlank()) {
+            { context.shareText(evaluationMessage(session, visit.observacao), "Enviar avaliação") }
+        } else {
+            null
+        },
+        onDelete = { confirmDelete = true }
+    )
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = "Excluir visita?",
+            message = "A visita de ${formatDateWithWeekday(visit.data)} será apagada.",
+            confirmLabel = "Excluir",
+            onConfirm = {
+                confirmDelete = false
+                viewModel.deleteVisit(visit)
+            },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+}
+
+@Composable
+private fun VisitCard(visit: Visit, onEdit: () -> Unit, onSendEvaluation: (() -> Unit)?, onDelete: () -> Unit) {
     val title = visit.referencia.ifBlank { "Visita" }
     Surface(
         onClick = onEdit,
@@ -217,12 +242,12 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
             .fillMaxWidth()
             .testTag("visit_card_${visit.id}")
     ) {
-        Row(modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 2.dp)) {
+        Row(modifier = Modifier.padding(start = 14.dp, top = 3.dp, bottom = 3.dp, end = 2.dp)) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 3.dp)
             ) {
                 Text(text = title, style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -234,20 +259,30 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                visit.treino?.let { session ->
+                    Text(
+                        text = listOfNotNull("Treino realizado: ${session.treinoNome}", session.weightSummary()).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (visit.observacao.isNotBlank()) {
                     Text(
                         text = visit.observacao,
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp)
+                        modifier = Modifier.padding(top = 1.dp)
                     )
                 }
             }
             OverflowMenu(
                 contentDescription = "Opções de $title, ${formatDateWithWeekday(visit.data)}",
-                actions = listOf(
+                actions = listOfNotNull(
                     MenuAction("Editar", Icons.Outlined.Edit, "btn_edit_visit_${visit.id}", onClick = onEdit),
+                    onSendEvaluation?.let {
+                        MenuAction("Enviar avaliação", Icons.Default.Share, "btn_send_evaluation_${visit.id}", onClick = it)
+                    },
                     MenuAction("Excluir", Icons.Outlined.Delete, "btn_delete_visit_${visit.id}", destructive = true, onClick = onDelete)
                 )
             )

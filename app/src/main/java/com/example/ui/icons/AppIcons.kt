@@ -31,17 +31,16 @@ object AppIcons {
         )
     }
 
-    val ArrowUpward: ImageVector by lazy {
-        icon(
-            "ArrowUpward",
-            "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8 -8l-8 8z"
-        )
+    val DragHandle: ImageVector by lazy {
+        icon("DragHandle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")
     }
 
-    val ArrowDownward: ImageVector by lazy {
+    val Group: ImageVector by lazy {
         icon(
-            "ArrowDownward",
-            "M20 12l-1.41 -1.41L13 16.17V4h-2v12.17l-5.58 -5.59L4 12l8 8l8 -8z"
+            "Group",
+            "M16 11c1.66 0 2.99 -1.34 2.99 -3S17.66 5 16 5c-1.66 0 -3 1.34 -3 3s1.34 3 3 3zM8 11c1.66 0 2.99 -1.34 2.99 -3" +
+            "S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zM8 13c-2.33 0 -7 1.17 -7 3.5V19h14v-2.5c0 -2.33 -4.67 -3.5 -7 -3.5zM16" +
+            " 13c-0.29 0 -0.62 0.02 -0.97 0.05c1.16 0.84 1.97 1.97 1.97 3.45V19h6v-2.5c0 -2.33 -4.67 -3.5 -7 -3.5z"
         )
     }
 
@@ -52,6 +51,10 @@ object AppIcons {
             "h14c1.1 0 2 -0.9 2 -2L21 4c0 -1.1 -0.9 -2 -2 -2zM12 2c0.55 0 1 0.45 1 1s-0.45 1 -1 1s-1 -0.45 -1 -1s" +
             "0.45 -1 1 -1zM19 20L5 20L5 4h2v3h10L17 4h2v16z"
         )
+    }
+
+    val Swap: ImageVector by lazy {
+        icon("Swap", "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99 -4v3H10v2h7.01v3L21 9z")
     }
 
     val ContentCopy: ImageVector by lazy {
@@ -95,13 +98,6 @@ object AppIcons {
             "M20.57 14.86L22 13.43L20.57 12L17 15.57L8.43 7L12 3.43L10.57 2L9.14 3.43L7.71 2L5.57 4.14L4.14 2.71L" +
             "2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57L3.43 12L7 8.43L15.57 17L12 20.57L13.43 22l1.43 -1.43L16" +
             ".29 22l2.14 -2.14l1.43 1.43l1.43 -1.43l-1.43 -1.43L22 16.29z"
-        )
-    }
-
-    val Download: ImageVector by lazy {
-        icon(
-            "Download",
-            "M19 9h-4L15 3L9 3v6L5 9l7 7l7 -7zM11 11L11 5h2v6h1.17L12 13.17L9.83 11L11 11zM5 18h14v2L5 20z"
         )
     }
 

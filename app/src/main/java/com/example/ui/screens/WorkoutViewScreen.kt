@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,22 +22,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.ComboPosition
 import com.example.model.Exercise
 import com.example.model.Workout
 import com.example.model.WorkoutExerciseRef
+import com.example.model.comboPositions
+import com.example.ui.components.ComboLabel
 import com.example.ui.components.ExerciseFigure
+import com.example.ui.components.KeepScreenOn
 import com.example.ui.components.Metric
 import com.example.ui.theme.isNarrow
 import com.example.util.cargaLabel
 import com.example.util.estimatedKgLabel
+import com.example.util.intervalLabel
+import com.example.util.repsLabel
 
 /** Consulta do treino montado, para acompanhar no próprio ritmo. Nada aqui é editável. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,12 +55,9 @@ fun WorkoutViewScreen(
 
     BackHandler(onBack = onClose)
 
-    // A tela não apaga enquanto a pessoa treina olhando o celular
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn()
+
+    val combos = remember(workout) { workout.exercicios.comboPositions() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -102,14 +102,16 @@ fun WorkoutViewScreen(
                             text = workout.descricao,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
                 itemsIndexed(workout.exercicios, key = { index, _ -> index }) { index, ref ->
-                    WorkoutViewItem(number = index + 1, ref = ref, exercise = exerciseMap[ref.exercicioId])
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    val combo = combos[index]
+                    if (combo?.isFirst == true) ComboLabel(combo, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp))
+                    WorkoutViewItem(number = index + 1, ref = ref, exercise = exerciseMap[ref.exercicioId], combo = combo)
+                    if (combo == null || combo.isLast) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -117,9 +119,9 @@ fun WorkoutViewScreen(
 }
 
 @Composable
-private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exercise?) {
+private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exercise?, combo: ComboPosition?) {
     val narrow = isNarrow()
-    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (exercise != null) {
                 ExerciseFigure(
@@ -141,32 +143,32 @@ private fun WorkoutViewItem(number: Int, ref: WorkoutExerciseRef, exercise: Exer
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (!narrow) PlannedValues(ref)
+                if (!narrow) PlannedValues(ref, combo)
             }
         }
-        if (narrow) PlannedValues(ref)
+        if (narrow) PlannedValues(ref, combo)
         listOfNotNull(exercise?.observacoes, ref.observacoes).filter { it.isNotBlank() }.forEach { text ->
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 3.dp)
             )
         }
     }
 }
 
 @Composable
-private fun PlannedValues(ref: WorkoutExerciseRef) {
+private fun PlannedValues(ref: WorkoutExerciseRef, combo: ComboPosition?) {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant,
-        modifier = Modifier.padding(vertical = 5.dp)
+        modifier = Modifier.padding(vertical = 3.dp)
     )
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Metric("Séries", "${ref.series}", Modifier.weight(0.9f))
-        Metric("Rep.", ref.repeticoes, Modifier.weight(1f))
-        Metric("Peso", cargaLabel(ref.carga, ref.unidade), Modifier.weight(1f))
-        Metric("Interv.", "${ref.descansoSegundos}s", Modifier.weight(0.9f))
+        Metric(if (ref.unidade.cardio) "Tempo" else "Rep.", ref.repsLabel(), Modifier.weight(1f))
+        Metric(if (ref.unidade.cardio) "Dist." else "Peso", cargaLabel(ref.carga, ref.unidade), Modifier.weight(1f))
+        Metric("Interv.", ref.intervalLabel(combo), Modifier.weight(0.9f))
     }
     estimatedKgLabel(ref.carga, ref.unidade)?.let {
         Text(
