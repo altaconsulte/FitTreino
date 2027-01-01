@@ -7,10 +7,8 @@ import com.example.model.BodyRecord
 import com.example.model.Exercise
 import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
-import com.example.model.LoadUnit
 import com.example.model.Visit
 import com.example.model.Workout
-import com.example.model.WorkoutEvaluation
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
@@ -380,13 +378,6 @@ class FitTreinoRepository(context: Context) {
 
     /** Inclui o registro ou corrige o que tem o mesmo ID. */
     fun saveSession(session: WorkoutSession) = setSessions(_sessions.value.filter { it.id != session.id } + session)
-
-    /** Guarda a resposta do personal no treino a que ela se refere; false se ele não está neste celular. */
-    fun saveEvaluation(evaluation: WorkoutEvaluation): Boolean {
-        if (_sessions.value.none { it.id == evaluation.registroId }) return false
-        setSessions(_sessions.value.map { if (it.id == evaluation.registroId) it.copy(avaliacao = evaluation.texto) else it })
-        return true
-    }
 
     private fun setSessions(list: List<WorkoutSession>) {
         _sessions.value = list

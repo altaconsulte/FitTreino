@@ -193,16 +193,15 @@ private fun ConfirmReplaceDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Sai \"${old.nome}\" e entra \"${new.nome}\", com as mesmas séries, repetições e intervalo.")
                 Text(
-                    text = "Usado em ${plural(usage.workouts, "treino", "treinos")}, " +
-                        "${plural(usage.sessions, "registro do histórico", "registros do histórico")} e " +
-                        "${plural(usage.visits, "visita", "visitas")}.",
+                    text = "Usado em ${plural(usage.workouts, "treino", "treinos")} e " +
+                        "${plural(usage.sessions, "registro do histórico", "registros do histórico")}.",
                     modifier = Modifier.padding(top = 6.dp)
                 )
                 CheckRow(
                     checked = sameMovement,
                     onChange = { sameMovement = it },
                     title = "É o mesmo exercício",
-                    detail = "Leva junto o peso, o histórico, a evolução e as visitas. " +
+                    detail = "Leva junto o peso, o histórico e a evolução. " +
                         if (alike) "Desmarque se for um exercício diferente." else "Os nomes são diferentes: marque só se for o mesmo movimento.",
                     modifier = Modifier.testTag("check_same_movement")
                 )

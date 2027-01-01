@@ -332,8 +332,7 @@ fun ReceiveWorkoutTab(
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Text(
-            text = "Serve para um treino novo, o treino que um aluno fez ou a avaliação do personal: o app reconhece qual é. " +
-                "Cole a mensagem inteira, ou fotografe o QR Code na tela do outro celular.",
+            text = "Cole a mensagem inteira do treino, ou fotografe o QR Code na tela do outro celular.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

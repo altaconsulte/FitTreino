@@ -45,7 +45,6 @@ import com.example.util.ReportPeriod
 import com.example.util.SheetSize
 import com.example.util.cargaLabel
 import com.example.util.completeReference
-import com.example.util.evaluationMessage
 import com.example.util.formatCarga
 import com.example.util.intervalLabel
 import com.example.util.knownReferences
@@ -461,9 +460,7 @@ class StabilityTest {
             exercicios = listOf(ExerciseLog("a", "Máquina", listOf(SetLog(10, 5.0), SetLog(8)), LoadUnit(true, 5.0)))
         )
         val message = sessionMessage(done)
-        assertEquals(done, JsonSerialization.parseSession(message).getOrThrow())
-        assertEquals(done, JsonSerialization.parseSession(JsonSerialization.sessionToBase64(done)).getOrThrow())
-        assertTrue(JsonSerialization.parseSession("oi").isFailure)
+        assertTrue("Máquina: " in message)
         assertTrue(JsonSerialization.parseSharePackage(message).isFailure)
         val visit = Visit("v", "2026-12-05", 600, referencia = "João", treino = done)
         assertEquals(visit, JsonSerialization.visitFromJson(JsonSerialization.visitToJson(visit)))
@@ -874,22 +871,15 @@ class StabilityTest {
     }
 
     @Test
-    fun trainerEvaluationComesBackToTheStudentHistory() {
-        val done = session("s1", "2026-12-01", SetLog(8, 50.0)).copy(observacao = "Dor no ombro")
+    fun whatOlderVersionsReceivedIsKept() {
+        val done = session("s1", "2026-12-01", SetLog(8, 50.0)).copy(observacao = "Dor no ombro", avaliacao = "Suba para 55 kg.")
+        assertTrue(sessionMessage(done).endsWith("Observação: Dor no ombro"))
         repository.saveSession(done)
-        assertTrue("Dor no ombro" in sessionMessage(done))
-        assertEquals(done, JsonSerialization.parseSession(sessionMessage(done)).getOrThrow())
-
-        val message = evaluationMessage(done, "Boa! Suba para 55 kg.")
-        assertTrue(message.contains("Boa! Suba para 55 kg."))
-        val evaluation = JsonSerialization.parseEvaluation(message).getOrThrow()
-        assertTrue(repository.saveEvaluation(evaluation))
-        assertEquals(done.copy(avaliacao = "Boa! Suba para 55 kg."), FitTreinoRepository(app).sessions.value.single())
-        assertFalse(repository.saveEvaluation(evaluation.copy(registroId = "outro")))
-        // Um tipo não é confundido com o outro
-        assertTrue(JsonSerialization.parseSession(message).isFailure)
-        assertTrue(JsonSerialization.parseEvaluation(sessionMessage(done)).isFailure)
-        assertTrue(JsonSerialization.parseSharePackage(message).isFailure)
+        val visit = Visit("v", "2026-12-02", 600, referencia = "João", treino = done)
+        repository.saveVisit(visit)
+        val reopened = FitTreinoRepository(app)
+        assertEquals(done, reopened.sessions.value.single())
+        assertEquals(visit, reopened.visits.value.single())
     }
 
     @Test

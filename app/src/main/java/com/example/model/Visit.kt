@@ -12,7 +12,7 @@ data class Visit(
     val fim: Int? = null, // em branco enquanto a pessoa não saiu
     val referencia: String = "",
     val observacao: String = "",
-    /** Treino que um aluno realizou e enviou para avaliação. */
+    /** Treino recebido em versões anteriores; só é exibido. */
     val treino: WorkoutSession? = null
 ) {
     /** Uma visita pode ter várias referências, separadas por vírgula. */

@@ -26,9 +26,6 @@ data class WorkoutSession(
     val inicio: Int,
     val exercicios: List<ExerciseLog>,
     val observacao: String = "",
-    /** O que o personal respondeu sobre este treino. */
+    /** Resposta do personal recebida em versões anteriores; só é exibida. */
     val avaliacao: String = ""
 )
-
-/** Resposta do personal a um treino recebido. */
-data class WorkoutEvaluation(val registroId: String, val texto: String)

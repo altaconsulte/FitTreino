@@ -19,7 +19,6 @@ import com.example.model.SetDraft
 import com.example.model.Visit
 import com.example.model.VisitFilter
 import com.example.model.Workout
-import com.example.model.WorkoutEvaluation
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
@@ -673,24 +672,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         postFeedback("Visita excluída.") { repository.saveVisit(visit) }
     }
 
-    /** Abre como visita o treino que um aluno fez e enviou, para conferir, avaliar e salvar. */
-    private fun receiveSession(session: WorkoutSession) {
-        val saved = repository.visits.value.find { it.treino?.id == session.id }
-        _visitEditing.value = saved ?: Visit(data = session.data, inicio = session.inicio, treino = session)
-        _currentTab.value = BottomTab.VISITAS
-        _showVisitEditor.value = true
-        if (saved != null) postFeedback("Este treino já tinha sido importado.")
-    }
-
-    private fun receiveEvaluation(evaluation: WorkoutEvaluation) {
-        if (repository.saveEvaluation(evaluation)) {
-            openProgress()
-            postFeedback("Avaliação guardada no treino.")
-        } else {
-            postFeedback("O treino desta avaliação não está no histórico deste celular.")
-        }
-    }
-
     // --- Sharing & Package Creation ---
 
     fun prepareShareWorkout(workout: Workout) {
@@ -707,7 +688,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     // --- Import Flow ---
 
-    /** Reconhece sozinho o que chegou: treino para montar, treino feito por um aluno ou avaliação do personal. */
     fun analyzeImportPayload(rawInput: String) {
         if (rawInput.isBlank()) {
             postFeedback("Cole a mensagem ou o código recebido.")
@@ -715,8 +695,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val result = JsonSerialization.parseSharePackage(rawInput)
         if (result.isFailure) {
-            JsonSerialization.parseSession(rawInput).getOrNull()?.let { return receiveSession(it) }
-            JsonSerialization.parseEvaluation(rawInput).getOrNull()?.let { return receiveEvaluation(it) }
             postFeedback("Código inválido ou incompleto. Copie a mensagem inteira.")
             return
         }
