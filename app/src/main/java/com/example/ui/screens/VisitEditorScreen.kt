@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -28,33 +26,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.example.model.Visit
-import com.example.model.WorkoutSession
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.DateField
 import com.example.ui.components.EditorScaffold
 import com.example.ui.components.PrimaryButton
-import com.example.ui.components.SecondaryButton
 import com.example.ui.components.TimeField
 import com.example.ui.theme.cardBorder
 import com.example.util.Limits
 import com.example.util.completeReference
-import com.example.util.evaluationMessage
 import com.example.util.knownReferences
 import com.example.util.label
 import com.example.util.nowMinutes
-import com.example.util.plural
 import com.example.util.referenceSuggestions
-import com.example.util.setCount
-import com.example.util.shareText
 import com.example.util.splitReferences
 import com.example.util.todayIso
-import com.example.util.weightSummary
 import java.util.UUID
 
 @Composable
@@ -78,7 +68,6 @@ fun VisitEditorScreen(
     var observacao by rememberSaveable { mutableStateOf(initial?.observacao.orEmpty()) }
 
     val endsBeforeStart = fim?.let { it <= inicio } == true
-    val context = LocalContext.current
     fun save() = viewModel.saveVisit(
         Visit(
             id = initial?.id ?: UUID.randomUUID().toString(),
@@ -94,11 +83,7 @@ fun VisitEditorScreen(
     BackHandler { viewModel.dismissVisitEditor() }
 
     EditorScaffold(
-        title = when {
-            initial == null -> "Registrar visita"
-            initial.treino != null -> "Avaliar treino realizado"
-            else -> "Editar visita"
-        },
+        title = if (initial == null) "Registrar visita" else "Editar visita",
         onClose = { viewModel.dismissVisitEditor() },
         closeTestTag = "btn_cancel_visit",
         snackbarHostState = snackbarHostState,
@@ -157,7 +142,7 @@ fun VisitEditorScreen(
                 value = referencia,
                 onValueChange = { if (it.text.length <= Limits.REFERENCIA_CHARS) referencia = it },
                 label = { Text("Referência") },
-                supportingText = { Text("Nome do aluno ou palavra-chave. Separe mais de uma com vírgula.") },
+                supportingText = { Text("Nome ou palavra-chave. Separe mais de uma com vírgula.") },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -174,7 +159,7 @@ fun VisitEditorScreen(
             OutlinedTextField(
                 value = observacao,
                 onValueChange = { observacao = it.take(Limits.OBSERVACAO_CHARS) },
-                label = { Text(if (initial?.treino != null) "Avaliação para o aluno" else "Observação") },
+                label = { Text("Observação") },
                 minLines = 4,
                 maxLines = 10,
                 shape = MaterialTheme.shapes.medium,
@@ -182,68 +167,6 @@ fun VisitEditorScreen(
                     .fillMaxWidth()
                     .testTag("input_visit_notes")
             )
-            initial?.treino?.let { session ->
-                SecondaryButton(
-                    text = "Salvar e enviar ao aluno",
-                    icon = Icons.Default.Share,
-                    enabled = observacao.isNotBlank() && !endsBeforeStart,
-                    onClick = {
-                        save()
-                        context.shareText(evaluationMessage(session, observacao), "Enviar avaliação")
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_send_evaluation")
-                )
-                PerformedWorkout(session)
-            }
-        }
-    }
-}
-
-/** O que o aluno fez, só para leitura. */
-@Composable
-private fun PerformedWorkout(session: WorkoutSession) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = cardBorder(),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("performed_workout")
-    ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Text(
-                text = session.treinoNome,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            )
-            Text(
-                text = listOfNotNull(
-                    plural(session.setCount(), "série", "séries"),
-                    session.weightSummary()
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
-            )
-            if (session.observacao.isNotBlank()) {
-                Text(
-                    text = "Observação do aluno: ${session.observacao}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
-                )
-            }
-            session.exercicios.forEach { log ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Text(text = log.nome, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        text = log.label(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
         }
     }
 }

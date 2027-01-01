@@ -14,7 +14,6 @@ import com.example.model.SetDraft
 import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.model.Workout
-import com.example.model.WorkoutEvaluation
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
@@ -366,32 +365,6 @@ object JsonSerialization {
     }
 
     private val CODE_REGEX = Regex("[A-Za-z0-9+/]{40,}={0,2}")
-
-    /** Código de um treino realizado, para quem acompanha o aluno importar. */
-    fun sessionToBase64(session: WorkoutSession): String =
-        encodeCode(JSONObject().put("versao", 1).put("tipo", SESSION_TYPE).put("registro", sessionToJson(session)))
-
-    /** Aceita o código sozinho ou a mensagem inteira em que ele veio. */
-    fun parseSession(rawInput: String): Result<WorkoutSession> = runCatching {
-        val root = JSONObject(extractJson(rawInput))
-        require(root.optString("tipo") == SESSION_TYPE) { "não é um treino realizado" }
-        sessionFromJson(root.getJSONObject("registro")).also { require(it.exercicios.isNotEmpty()) { "treino vazio" } }
-    }
-
-    /** Código da resposta do personal, que volta para o treino do aluno. */
-    fun evaluationToBase64(evaluation: WorkoutEvaluation): String = encodeCode(
-        JSONObject().put("versao", 1).put("tipo", EVALUATION_TYPE).put("registroId", evaluation.registroId).put("texto", evaluation.texto)
-    )
-
-    fun parseEvaluation(rawInput: String): Result<WorkoutEvaluation> = runCatching {
-        val root = JSONObject(extractJson(rawInput))
-        require(root.optString("tipo") == EVALUATION_TYPE) { "não é uma avaliação" }
-        WorkoutEvaluation(root.getString("registroId"), root.getString("texto").trim().take(Limits.OBSERVACAO_CHARS))
-            .also { require(it.texto.isNotEmpty()) { "avaliação vazia" } }
-    }
-
-    private const val SESSION_TYPE = "FITTREINO_REGISTRO"
-    private const val EVALUATION_TYPE = "FITTREINO_AVALIACAO"
 
     fun parseSharePackage(rawInput: String): Result<WorkoutSharePackage> {
         return try {

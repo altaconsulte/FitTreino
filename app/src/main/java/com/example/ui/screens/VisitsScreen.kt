@@ -54,7 +54,6 @@ import com.example.ui.components.SearchField
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.cardBorder
 import com.example.util.Limits
-import com.example.util.evaluationMessage
 import com.example.util.formatDateWithWeekday
 import com.example.util.formatDuration
 import com.example.util.shareText
@@ -188,7 +187,7 @@ private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
     }
 }
 
-/** Cartão da visita com as suas ações, usado em Visitas e na página do aluno. */
+/** Cartão da visita com as suas ações. */
 @Composable
 private fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
     val context = LocalContext.current
@@ -197,11 +196,6 @@ private fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
     VisitCard(
         visit = visit,
         onEdit = { viewModel.openEditVisit(visit) },
-        onSendEvaluation = if (session != null && visit.observacao.isNotBlank()) {
-            { context.shareText(evaluationMessage(session, visit.observacao), "Enviar avaliação") }
-        } else {
-            null
-        },
         onDelete = { confirmDelete = true }
     )
     if (confirmDelete) {
@@ -219,7 +213,7 @@ private fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
 }
 
 @Composable
-private fun VisitCard(visit: Visit, onEdit: () -> Unit, onSendEvaluation: (() -> Unit)?, onDelete: () -> Unit) {
+private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val title = visit.referencia.ifBlank { "Visita" }
     Surface(
         onClick = onEdit,
@@ -266,11 +260,8 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onSendEvaluation: (() ->
             }
             OverflowMenu(
                 contentDescription = "Opções de $title, ${formatDateWithWeekday(visit.data)}",
-                actions = listOfNotNull(
+                actions = listOf(
                     MenuAction("Editar", Icons.Outlined.Edit, "btn_edit_visit_${visit.id}", onClick = onEdit),
-                    onSendEvaluation?.let {
-                        MenuAction("Enviar avaliação", Icons.Default.Share, "btn_send_evaluation_${visit.id}", onClick = it)
-                    },
                     MenuAction("Excluir", Icons.Outlined.Delete, "btn_delete_visit_${visit.id}", destructive = true, onClick = onDelete)
                 )
             )

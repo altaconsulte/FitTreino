@@ -303,7 +303,7 @@ class AppFlowTest {
     }
 
     @Test
-    fun studentSendsAWorkoutAndTheTrainerEvaluatesIt() {
+    fun sendsAFinishedWorkoutAsReadableText() {
         tap("btn_start_workout_treino-a-peito-triceps")
         rule.onNodeWithTag("input_log_carga_0-3").performTextReplacement("55")
         tap("btn_finish_active")
@@ -314,36 +314,10 @@ class AppFlowTest {
         val message = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.getStringExtra(Intent.EXTRA_TEXT)!!
         assertTrue(message, "Supino Reto com Barra: 8×50 kg, 8×50 kg, 8×50 kg, 8×55 kg" in message)
 
-        tap("btn_close_progress")
-        receive(message)
-        rule.onNodeWithText("8×50 kg, 8×50 kg, 8×50 kg, 8×55 kg").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("input_visit_reference").performTextInput("João")
-        rule.onNodeWithTag("input_visit_notes").performTextInput("Boa evolução")
-        tap("btn_save_visit")
-
-        val visit = viewModel.repository.visits.value.single()
-        assertEquals("João", visit.referencia)
-        assertEquals(session, visit.treino)
-        assertEquals(session.data, visit.data)
-
-        // Importar de novo abre a avaliação salva em vez de duplicar
+        // Não há mais o que importar: a mensagem é só texto, e Visitas não muda
+        assertFalse(message, "FitTreino" in message)
         rule.runOnUiThread { viewModel.analyzeImportPayload(message) }
-        rule.onNodeWithText("Boa evolução").assertIsDisplayed()
-        rule.onNodeWithTag("btn_send_evaluation").performScrollTo().performClick()
-        assertEquals(visit, viewModel.repository.visits.value.single())
-        val reply = sharedText()
-
-        // A resposta volta para o treino do aluno, pelo mesmo lugar
-        receive(reply)
-        rule.onNodeWithTag("session_card_${session.id}").assertIsDisplayed()
-        rule.onNodeWithText("Boa evolução").assertIsDisplayed()
-    }
-
-    private fun receive(text: String) {
-        tap("tab_compartilhar")
-        tap("subtab_import")
-        rule.onNodeWithTag("input_import_code").performTextInput(text)
-        rule.onNodeWithTag("btn_analyze_import").performScrollTo().performClick()
+        assertTrue(viewModel.repository.visits.value.isEmpty())
     }
 
     @Test
