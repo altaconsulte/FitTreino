@@ -20,6 +20,13 @@ data class ActiveExercise(
 ) {
     fun doneSets(): List<SetLog> = if (skipped) emptyList() else sets.map { it.toLog() }.filterNot { it.isEmpty }
 
+    fun withUnit(unit: LoadUnit): ActiveExercise =
+        if (unit.cardio == unidade.cardio) {
+            copy(unidade = unit)
+        } else {
+            copy(unidade = unit, planned = planned.copy(carga = ""), sets = sets.map { it.copy(carga = "") })
+        }
+
     /**
      * O exercício no treino com as repetições e o peso da última série feita. Se ela saiu como
      * planejada, nada muda: uma faixa como "10-12" não vira "10" sozinha.
@@ -27,15 +34,15 @@ data class ActiveExercise(
     fun nextPlan(ref: WorkoutExerciseRef): WorkoutExerciseRef {
         val last = doneSets().lastOrNull() ?: return ref
         // Trocar kg por unidades vale para o treino mesmo que os números sejam os planejados
-        if (last == planned.toLog()) return ref.copy(unidade = unidade)
-        return ref.copy(
-            unidade = unidade,
+        val plan = ref.withUnit(unidade)
+        if (last == planned.toLog() && unidade.cardio == ref.unidade.cardio) return plan
+        return plan.copy(
             repeticoes = last.repeticoes?.let { reps ->
                 // "45s" ou "20 min" mantêm a unidade; uma faixa como "10-12" vira o número feito
                 val unit = Regex("\\d+(\\s*\\p{L}+)").matchEntire(ref.repeticoes.trim())?.groupValues?.get(1)
                 "$reps${unit.orEmpty()}"
             } ?: ref.repeticoes,
-            carga = last.carga ?: ref.carga
+            carga = last.carga ?: plan.carga
         )
     }
 }
@@ -46,7 +53,8 @@ data class ActiveWorkout(
     val treinoNome: String,
     val data: String,
     val inicio: Int,
-    val exercicios: List<ActiveExercise>
+    val exercicios: List<ActiveExercise>,
+    val observacao: String = ""
 ) {
     fun logs(): List<ExerciseLog> = exercicios
         .map { ExerciseLog(it.exercicioId, it.nome, it.doneSets(), it.unidade) }

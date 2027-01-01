@@ -24,5 +24,11 @@ data class WorkoutSession(
     val data: String,
     /** Minutos desde a meia-noite. */
     val inicio: Int,
-    val exercicios: List<ExerciseLog>
+    val exercicios: List<ExerciseLog>,
+    val observacao: String = "",
+    /** O que o personal respondeu sobre este treino. */
+    val avaliacao: String = ""
 )
+
+/** Resposta do personal a um treino recebido. */
+data class WorkoutEvaluation(val registroId: String, val texto: String)

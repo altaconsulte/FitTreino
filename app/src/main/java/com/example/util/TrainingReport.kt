@@ -76,6 +76,8 @@ fun trainingReport(
                 ?.let { points -> ExerciseEvolution(log.nome, metric, points.map { it.value }) }
             listOf(ProgressMetric.CARGA, ProgressMetric.UNIDADES).mapNotNull(::evolution).maxByOrNull { it.values.size }
                 ?: evolution(ProgressMetric.REPETICOES)
+                ?: evolution(ProgressMetric.MINUTOS)
+                ?: evolution(ProgressMetric.DISTANCIA)
         }
         .sortedWith(compareByDescending<ExerciseEvolution> { it.values.size }.thenBy { it.nome.lowercase() })
     return TrainingReport(treino ?: renamed.map { it.treinoNome }.distinct().singleOrNull(), renamed, evolution)

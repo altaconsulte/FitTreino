@@ -3,6 +3,8 @@ package com.example.data
 import android.util.Base64
 import com.example.model.ActiveExercise
 import com.example.model.ActiveWorkout
+import com.example.model.BodyMeasure
+import com.example.model.BodyRecord
 import com.example.model.Exercise
 import com.example.model.ExerciseLog
 import com.example.model.FullBackupPackage
@@ -12,6 +14,7 @@ import com.example.model.SetDraft
 import com.example.model.SetLog
 import com.example.model.Visit
 import com.example.model.Workout
+import com.example.model.WorkoutEvaluation
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
@@ -83,19 +86,24 @@ object JsonSerialization {
             put("descansoOverride", ref.descansoSegundos)
             put("observacoesOverride", ref.observacoes ?: JSONObject.NULL)
             putUnit(ref.unidade)
+            ref.combo?.let { put("combo", it) }
         }
     }
 
     // Só quando não é kg: versões antigas do app não conhecem estas chaves, e o QR Code fica menor
     private fun JSONObject.putUnit(unit: LoadUnit): JSONObject = apply {
+        if (unit.cardio) put("cardio", true)
         if (unit.emUnidades) {
             put("pesoEmUnidades", true)
             unit.kgPorUnidade?.let { put("kgPorUnidade", it) }
         }
     }
 
-    private fun JSONObject.unit(): LoadUnit =
-        if (optBoolean("pesoEmUnidades")) LoadUnit(true, cargaOrNull("kgPorUnidade")?.takeIf { it > 0 }) else LoadUnit()
+    private fun JSONObject.unit(): LoadUnit = when {
+        optBoolean("cardio") -> LoadUnit.CARDIO
+        optBoolean("pesoEmUnidades") -> LoadUnit(true, cargaOrNull("kgPorUnidade")?.takeIf { it > 0 })
+        else -> LoadUnit()
+    }
 
     /**
      * @param legacyExercise exercício em JSON. Nas primeiras versões, séries, repetições, carga e
@@ -120,7 +128,8 @@ object JsonSerialization {
                 ?.let { (from, key) -> from.optInt(key, WorkoutExerciseRef.DEFAULT_DESCANSO).coerceIn(Limits.DESCANSO_SEGUNDOS) }
                 ?: WorkoutExerciseRef.DEFAULT_DESCANSO,
             observacoes = if (json.isNull("observacoesOverride")) null else json.optString("observacoesOverride"),
-            unidade = json.unit()
+            unidade = json.unit(),
+            combo = json.optInt("combo").takeIf { it > 0 }
         )
     }
 
@@ -171,6 +180,8 @@ object JsonSerialization {
             put("treino", session.treinoNome)
             put("data", session.data)
             put("inicio", session.inicio)
+            if (session.observacao.isNotEmpty()) put("observacao", session.observacao)
+            if (session.avaliacao.isNotEmpty()) put("avaliacao", session.avaliacao)
             put("exercicios", JSONArray(session.exercicios.map { log ->
                 JSONObject()
                     .putUnit(log.unidade)
@@ -192,6 +203,8 @@ object JsonSerialization {
             treinoNome = json.text("treino", "Treino"),
             data = json.validDate(),
             inicio = json.getInt("inicio").coerceIn(0, MINUTES_IN_DAY - 1),
+            observacao = json.text("observacao", "").take(Limits.OBSERVACAO_CHARS),
+            avaliacao = json.text("avaliacao", "").take(Limits.OBSERVACAO_CHARS),
             exercicios = json.getJSONArray("exercicios").objects().map { log ->
                 ExerciseLog(
                     exercicioId = log.getString("exercicioId"),
@@ -215,6 +228,7 @@ object JsonSerialization {
             put("treino", active.treinoNome)
             put("data", active.data)
             put("inicio", active.inicio)
+            put("observacao", active.observacao)
             put("exercicios", JSONArray(active.exercicios.map { exercise ->
                 JSONObject()
                     .putUnit(exercise.unidade)
@@ -234,6 +248,7 @@ object JsonSerialization {
             treinoNome = json.getString("treino"),
             data = json.validDate(),
             inicio = json.getInt("inicio"),
+            observacao = json.text("observacao", ""),
             exercicios = json.getJSONArray("exercicios").objects().map { exercise ->
                 ActiveExercise(
                     exercicioId = exercise.getString("exercicioId"),
@@ -279,6 +294,23 @@ object JsonSerialization {
         )
     }
 
+    fun bodyRecordToJson(record: BodyRecord): JSONObject = JSONObject().apply {
+        put("id", record.id)
+        put("data", record.data)
+        put("valores", JSONObject().also { values -> record.valores.forEach { (measure, value) -> values.put(measure.name, value) } })
+    }
+
+    fun bodyRecordFromJson(json: JSONObject): BodyRecord {
+        val values = json.getJSONObject("valores")
+        return BodyRecord(
+            id = json.idOrNew(),
+            data = json.validDate(),
+            valores = BodyMeasure.entries.mapNotNull { measure ->
+                values.cargaOrNull(measure.name)?.takeIf { it > 0 }?.let { measure to it }
+            }.toMap()
+        ).also { require(it.valores.isNotEmpty()) { "medidas vazias" } }
+    }
+
     // Workout Share Package
     private fun sharePackageToJsonObject(pkg: WorkoutSharePackage): JSONObject {
         val exercisesArray = JSONArray()
@@ -291,8 +323,6 @@ object JsonSerialization {
             put("exercicios", exercisesArray)
         }
     }
-
-    fun sharePackageToJson(pkg: WorkoutSharePackage): String = sharePackageToJsonObject(pkg).toString(2)
 
     /**
      * Código de texto do treino: JSON compacto -> gzip -> Base64.
@@ -348,7 +378,20 @@ object JsonSerialization {
         sessionFromJson(root.getJSONObject("registro")).also { require(it.exercicios.isNotEmpty()) { "treino vazio" } }
     }
 
+    /** Código da resposta do personal, que volta para o treino do aluno. */
+    fun evaluationToBase64(evaluation: WorkoutEvaluation): String = encodeCode(
+        JSONObject().put("versao", 1).put("tipo", EVALUATION_TYPE).put("registroId", evaluation.registroId).put("texto", evaluation.texto)
+    )
+
+    fun parseEvaluation(rawInput: String): Result<WorkoutEvaluation> = runCatching {
+        val root = JSONObject(extractJson(rawInput))
+        require(root.optString("tipo") == EVALUATION_TYPE) { "não é uma avaliação" }
+        WorkoutEvaluation(root.getString("registroId"), root.getString("texto").trim().take(Limits.OBSERVACAO_CHARS))
+            .also { require(it.texto.isNotEmpty()) { "avaliação vazia" } }
+    }
+
     private const val SESSION_TYPE = "FITTREINO_REGISTRO"
+    private const val EVALUATION_TYPE = "FITTREINO_AVALIACAO"
 
     fun parseSharePackage(rawInput: String): Result<WorkoutSharePackage> {
         return try {
@@ -397,6 +440,7 @@ object JsonSerialization {
             put("treinos", trArray)
             put("visitas", JSONArray(pkg.visitas.map(::visitToJson)))
             put("registros", JSONArray(pkg.registros.map(::sessionToJson)))
+            put("medidas", JSONArray(pkg.medidas.map(::bodyRecordToJson)))
         }
         return root.toString(2)
     }
@@ -425,6 +469,7 @@ object JsonSerialization {
             val visitsArray = root.optJSONArray("visitas") ?: JSONArray()
             val visitas = (0 until visitsArray.length()).map { visitFromJson(visitsArray.getJSONObject(it)) }
             val registros = (root.optJSONArray("registros") ?: JSONArray()).objects().map(::sessionFromJson)
+            val medidas = (root.optJSONArray("medidas") ?: JSONArray()).objects().map(::bodyRecordFromJson)
 
             Result.success(
                 FullBackupPackage(
@@ -434,7 +479,8 @@ object JsonSerialization {
                     exercicios = exercicios.distinctBy { it.id },
                     treinos = treinos.distinctBy { it.id },
                     visitas = visitas.distinctBy { it.id },
-                    registros = registros.distinctBy { it.id }
+                    registros = registros.distinctBy { it.id },
+                    medidas = medidas.distinctBy { it.id }
                 )
             )
         } catch (e: Exception) {

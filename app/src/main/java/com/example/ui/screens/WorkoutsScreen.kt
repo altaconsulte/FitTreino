@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,8 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.Exercise
 import com.example.model.Workout
+import com.example.model.comboPositions
 import com.example.ui.BottomTab
 import com.example.ui.FitTreinoViewModel
+import com.example.ui.components.BACKUP_FILE_NAME
 import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MenuAction
@@ -50,7 +54,9 @@ import com.example.ui.components.SecondaryButton
 import com.example.ui.components.TopActions
 import com.example.ui.icons.AppIcons
 import com.example.util.cargaLabel
+import com.example.util.formatDate
 import com.example.util.plural
+import com.example.util.repsLabel
 
 @Composable
 fun WorkoutsScreen(
@@ -63,6 +69,11 @@ fun WorkoutsScreen(
     val exerciseMap = remember(allExercises) { allExercises.associateBy { it.id } }
     val active by viewModel.repository.activeWorkout.collectAsState()
     var pendingStart by remember { mutableStateOf<Workout?>(null) }
+    val showBackupReminder by viewModel.showBackupReminder.collectAsState()
+    val lastBackup by viewModel.lastBackup.collectAsState()
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportBackupFile(uri)
+    }
     var replacingIn by remember { mutableStateOf<Workout?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -84,6 +95,13 @@ fun WorkoutsScreen(
                 )
             }
         )
+        if (showBackupReminder) {
+            BackupReminder(
+                lastBackup = lastBackup,
+                onSave = { backupLauncher.launch(BACKUP_FILE_NAME) },
+                onLater = { viewModel.snoozeBackupReminder() }
+            )
+        }
         if (workouts.isEmpty()) {
             EmptyState(
                 icon = AppIcons.ListAlt,
@@ -161,6 +179,31 @@ fun WorkoutsScreen(
 }
 
 @Composable
+private fun BackupReminder(lastBackup: String?, onSave: () -> Unit, onLater: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
+            .testTag("backup_reminder")
+    ) {
+        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+            Text(
+                text = "Salve uma cópia dos seus registros, para não perder tudo se trocar de celular. " +
+                    (lastBackup?.let { "Último backup: ${formatDate(it)}." } ?: "Ainda não há backup neste celular."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onLater, modifier = Modifier.testTag("btn_backup_later")) { Text("Depois") }
+                TextButton(onClick = onSave, modifier = Modifier.testTag("btn_backup_now")) { Text("Salvar agora") }
+            }
+        }
+    }
+}
+
+@Composable
 fun WorkoutCard(
     workout: Workout,
     exerciseMap: Map<String, Exercise>,
@@ -175,6 +218,7 @@ fun WorkoutCard(
     modifier: Modifier = Modifier
 ) {
     // Mantém cada referência junto do seu exercício: um item ausente não desloca séries e repetições dos demais
+    val combos = remember(workout) { workout.exercicios.comboPositions() }
     val items = remember(workout, exerciseMap) {
         workout.exercicios.map { it to exerciseMap[it.exercicioId] }
     }
@@ -218,7 +262,16 @@ fun WorkoutCard(
             }
             HorizontalDivider(thickness = 1.5.dp, color = ink)
 
-            items.forEach { (ref, exercise) ->
+            items.forEachIndexed { index, (ref, exercise) ->
+                val combo = combos[index]
+                if (combo?.isFirst == true) {
+                    Text(
+                        text = combo.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(start = 12.dp, top = 3.dp)
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
@@ -230,7 +283,7 @@ fun WorkoutCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(text = "${ref.series} × ${ref.repeticoes}", style = MaterialTheme.typography.bodyMedium)
+                    Text(text = "${ref.series} × ${ref.repsLabel()}", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         text = cargaLabel(ref.carga, ref.unidade),
                         style = MaterialTheme.typography.bodyMedium,
@@ -238,7 +291,7 @@ fun WorkoutCard(
                         modifier = Modifier.widthIn(min = 50.dp)
                     )
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (combo == null || combo.isLast) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             Row(

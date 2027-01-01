@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.ComboPosition
 import com.example.ui.theme.isNarrow
 
 /** Ação principal da tela. Deve haver só uma por contexto. */
@@ -270,7 +271,7 @@ fun CompactField(
                         .height(40.dp)
                         .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 2.dp)
                 ) {
                     if (value.isEmpty()) {
                         Text(
@@ -427,4 +428,15 @@ fun EditorScaffold(
                 .padding(innerPadding)
         )
     }
+}
+
+/** Abre um grupo de exercícios feitos em sequência. */
+@Composable
+fun ComboLabel(combo: ComboPosition, modifier: Modifier = Modifier) {
+    Text(
+        text = "${combo.name}: ${combo.size} exercícios seguidos, sem intervalo",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.tertiary,
+        modifier = modifier
+    )
 }

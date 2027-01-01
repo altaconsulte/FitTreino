@@ -56,6 +56,7 @@ import com.example.ui.components.TopActions
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.cardBorder
 import com.example.util.Limits
+import com.example.util.evaluationMessage
 import com.example.util.formatDateWithWeekday
 import com.example.util.formatDuration
 import com.example.util.shareText
@@ -74,7 +75,6 @@ fun VisitsScreen(
     val filter by viewModel.visitFilter.collectAsState()
     val filtered = remember(visits, filter) { visits.filter(filter::matches) }
 
-    var pendingDelete by remember { mutableStateOf<Visit?>(null) }
     var showShare by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -89,10 +89,10 @@ fun VisitsScreen(
             },
             secondary = {
                 SecondaryButton(
-                    text = "Importar treino",
-                    icon = AppIcons.Download,
-                    onClick = { viewModel.openSessionImport() },
-                    modifier = it.testTag("btn_import_session")
+                    text = "Alunos",
+                    icon = AppIcons.Group,
+                    onClick = { viewModel.openStudents() },
+                    modifier = it.testTag("btn_open_students")
                 )
             }
         )
@@ -100,8 +100,8 @@ fun VisitsScreen(
             EmptyState(
                 icon = AppIcons.EventAvailable,
                 title = "Nenhuma visita registrada",
-                message = "Anote suas idas à academia, ou as dos seus alunos. Se um aluno enviou o treino que fez, " +
-                    "toque em Importar treino para avaliar."
+                message = "Anote suas idas à academia, ou as dos seus alunos. Para avaliar o treino que um " +
+                    "aluno enviou, use Compartilhar > Receber."
             )
         } else {
             LazyColumn(
@@ -145,28 +145,9 @@ fun VisitsScreen(
                         )
                     }
                 }
-                items(filtered, key = { "visita-${it.id}" }) { visit ->
-                    VisitCard(
-                        visit = visit,
-                        onEdit = { viewModel.openEditVisit(visit) },
-                        onDelete = { pendingDelete = visit }
-                    )
-                }
+                items(filtered, key = { "visita-${it.id}" }) { visit -> VisitItem(viewModel, visit) }
             }
         }
-    }
-
-    pendingDelete?.let { visit ->
-        ConfirmDialog(
-            title = "Excluir visita?",
-            message = "A visita de ${formatDateWithWeekday(visit.data)} será apagada.",
-            confirmLabel = "Excluir",
-            onConfirm = {
-                viewModel.deleteVisit(visit)
-                pendingDelete = null
-            },
-            onDismiss = { pendingDelete = null }
-        )
     }
 
     if (showShare && filtered.isNotEmpty()) {
@@ -219,8 +200,38 @@ private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
     }
 }
 
+/** Cartão da visita com as suas ações, usado em Visitas e na página do aluno. */
 @Composable
-private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
+    val context = LocalContext.current
+    var confirmDelete by remember { mutableStateOf(false) }
+    val session = visit.treino
+    VisitCard(
+        visit = visit,
+        onEdit = { viewModel.openEditVisit(visit) },
+        onSendEvaluation = if (session != null && visit.observacao.isNotBlank()) {
+            { context.shareText(evaluationMessage(session, visit.observacao), "Enviar avaliação") }
+        } else {
+            null
+        },
+        onDelete = { confirmDelete = true }
+    )
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = "Excluir visita?",
+            message = "A visita de ${formatDateWithWeekday(visit.data)} será apagada.",
+            confirmLabel = "Excluir",
+            onConfirm = {
+                confirmDelete = false
+                viewModel.deleteVisit(visit)
+            },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+}
+
+@Composable
+private fun VisitCard(visit: Visit, onEdit: () -> Unit, onSendEvaluation: (() -> Unit)?, onDelete: () -> Unit) {
     val title = visit.referencia.ifBlank { "Visita" }
     Surface(
         onClick = onEdit,
@@ -267,8 +278,11 @@ private fun VisitCard(visit: Visit, onEdit: () -> Unit, onDelete: () -> Unit) {
             }
             OverflowMenu(
                 contentDescription = "Opções de $title, ${formatDateWithWeekday(visit.data)}",
-                actions = listOf(
+                actions = listOfNotNull(
                     MenuAction("Editar", Icons.Outlined.Edit, "btn_edit_visit_${visit.id}", onClick = onEdit),
+                    onSendEvaluation?.let {
+                        MenuAction("Enviar avaliação", Icons.Default.Share, "btn_send_evaluation_${visit.id}", onClick = it)
+                    },
                     MenuAction("Excluir", Icons.Outlined.Delete, "btn_delete_visit_${visit.id}", destructive = true, onClick = onDelete)
                 )
             )

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.example.model.WorkoutSharePackage
+import com.example.model.comboPositions
 import com.example.ui.components.drawExerciseFigure
 import java.io.File
 
@@ -54,6 +55,7 @@ fun sheetPageCount(pkg: WorkoutSharePackage, size: SheetSize): Int =
 fun workoutSheetPage(context: Context, pkg: WorkoutSharePackage, size: SheetSize, pageIndex: Int): Bitmap {
     val workout = pkg.treino
     val exercises = pkg.exercicios.associateBy { it.id }
+    val combos = workout.exercicios.comboPositions()
     val pages = sheetPageCount(pkg, size)
     val first = pageIndex * size.rowsPerPage
     val rows = workout.exercicios.drop(first).take(size.rowsPerPage)
@@ -102,7 +104,9 @@ fun workoutSheetPage(context: Context, pkg: WorkoutSharePackage, size: SheetSize
         var base = y + (rowHeight - blockHeight) / 2 + 23f
         page.text("${first + i + 1}. ${exercise?.nome ?: "Exercício indisponível"}", NAME_X, base, 26f, title = true, maxWidth = nameWidth)
         base += 25f
-        page.text(exercise?.maquina.orEmpty(), NAME_X, base, 20f, color = Muted, maxWidth = nameWidth)
+        val combo = combos[first + i]
+        val machine = listOfNotNull(combo?.name, exercise?.maquina?.ifBlank { null }).joinToString(" · ")
+        page.text(machine, NAME_X, base, 20f, color = Muted, maxWidth = nameWidth)
         details.forEach {
             base += 24f
             page.text(it, NAME_X, base, 20f, color = Muted, maxWidth = nameWidth)
@@ -111,10 +115,10 @@ fun workoutSheetPage(context: Context, pkg: WorkoutSharePackage, size: SheetSize
         val middle = y + rowHeight / 2 + 10f
         val estimate = estimatedKgLabel(ref.carga, ref.unidade)
         centered("${ref.series}", Columns[0], middle, 28f, bold = true)
-        centered(ref.repeticoes, Columns[1], middle, 28f, bold = true)
+        centered(ref.repsLabel(), Columns[1], middle, 28f, bold = true)
         centered(cargaLabel(ref.carga, ref.unidade), Columns[2], if (estimate == null) middle else middle - 10f, 28f, bold = true)
         if (estimate != null) centered(estimate, Columns[2], middle + 16f, 19f, Muted)
-        centered("${ref.descansoSegundos}s", Columns[3], middle, 28f, bold = true)
+        centered(ref.intervalLabel(combo), Columns[3], middle, 28f, bold = true)
         y += rowHeight
     }
     Columns.forEach { page.box(it.left, HEADER + 3f, it.left + 2f, y, Hairline) }

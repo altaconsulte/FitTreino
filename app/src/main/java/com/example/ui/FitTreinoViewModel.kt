@@ -11,18 +11,27 @@ import com.example.data.FitTreinoRepository
 import com.example.data.JsonSerialization
 import com.example.model.ActiveExercise
 import com.example.model.ActiveWorkout
+import com.example.model.BodyRecord
 import com.example.model.Exercise
+import com.example.model.ExerciseLog
 import com.example.model.MuscleGroup
+import com.example.model.SetDraft
 import com.example.model.Visit
 import com.example.model.VisitFilter
 import com.example.model.Workout
+import com.example.model.WorkoutEvaluation
 import com.example.model.WorkoutExerciseRef
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
+import com.example.model.toggleComboWithNext
+import com.example.model.withCleanCombos
 import com.example.ui.theme.ThemeMode
+import com.example.util.Limits
 import com.example.util.QrCodeHelper
 import com.example.util.alphabetical
+import com.example.util.formatCarga
 import com.example.util.matching
+import com.example.util.needsBackup
 import com.example.util.nowMinutes
 import com.example.util.readTextLimited
 import com.example.util.todayIso
@@ -43,10 +52,44 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class BottomTab(val title: String) {
-    EXERCICIOS("Exercícios"),
     TREINOS("Treinos"),
+    EXERCICIOS("Exercícios"),
     VISITAS("Visitas"),
     COMPARTILHAR("Compartilhar")
+}
+
+/** Aviso no rodapé. Com [onUndo], oferece voltar atrás. */
+class Feedback(val message: String, val onUndo: (() -> Unit)? = null)
+
+/** Registro do histórico em correção, com os textos dos campos como no treino em andamento. */
+data class SessionDraft(
+    val original: WorkoutSession,
+    val data: String,
+    val inicio: Int,
+    val observacao: String,
+    val exercicios: List<ActiveExercise>
+) {
+    /** O registro corrigido, ou null se não sobrou nenhuma série. */
+    fun toSession(): WorkoutSession? {
+        val logs = exercicios
+            .map { ExerciseLog(it.exercicioId, it.nome, it.doneSets(), it.unidade) }
+            .filter { it.series.isNotEmpty() }
+        return original.copy(data = data, inicio = inicio, observacao = observacao.trim(), exercicios = logs)
+            .takeIf { logs.isNotEmpty() }
+    }
+
+    companion object {
+        fun of(session: WorkoutSession) = SessionDraft(
+            original = session,
+            data = session.data,
+            inicio = session.inicio,
+            observacao = session.observacao,
+            exercicios = session.exercicios.map { log ->
+                val sets = log.series.map { SetDraft(it.repeticoes?.toString().orEmpty(), it.carga?.formatCarga().orEmpty()) }
+                ActiveExercise(log.exercicioId, log.nome, sets.lastOrNull() ?: SetDraft(), sets, unidade = log.unidade)
+            }
+        )
+    }
 }
 
 class FitTreinoViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,8 +108,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     // Channel: a mensagem espera a tela voltar (rotação, por exemplo) em vez de se perder
-    private val _userFeedback = Channel<String>(Channel.BUFFERED)
-    val userFeedback: Flow<String> = _userFeedback.receiveAsFlow()
+    private val _userFeedback = Channel<Feedback>(Channel.BUFFERED)
+    val userFeedback: Flow<Feedback> = _userFeedback.receiveAsFlow()
 
     // Exercise Library Filtering & Search
     private val _searchQuery = MutableStateFlow("")
@@ -144,8 +187,38 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _visitEditing = MutableStateFlow<Visit?>(null)
     val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
 
-    private val _showSessionImport = MutableStateFlow(false)
-    val showSessionImport: StateFlow<Boolean> = _showSessionImport.asStateFlow()
+    // Alunos: a lista, e a referência aberta por cima dela
+    private val _showStudents = MutableStateFlow(false)
+    val showStudents: StateFlow<Boolean> = _showStudents.asStateFlow()
+
+    private val _studentInView = MutableStateFlow<String?>(null)
+    val studentInView: StateFlow<String?> = _studentInView.asStateFlow()
+
+    // Correção de um treino feito
+    private val _sessionDraft = MutableStateFlow<SessionDraft?>(null)
+    val sessionDraft: StateFlow<SessionDraft?> = _sessionDraft.asStateFlow()
+
+    // Peso e medidas
+    private val _showBodyEditor = MutableStateFlow(false)
+    val showBodyEditor: StateFlow<Boolean> = _showBodyEditor.asStateFlow()
+
+    private val _bodyEditing = MutableStateFlow<BodyRecord?>(null)
+    val bodyEditing: StateFlow<BodyRecord?> = _bodyEditing.asStateFlow()
+
+    // Lembrete de backup
+    private val _lastBackup = MutableStateFlow(settings.getString(KEY_LAST_BACKUP, null))
+
+    /** aaaa-mm-dd, ou null se nunca foi feito neste celular. */
+    val lastBackup: StateFlow<String?> = _lastBackup.asStateFlow()
+
+    private val backupSnoozed = MutableStateFlow(settings.getString(KEY_BACKUP_SNOOZED, null))
+
+    val showBackupReminder: StateFlow<Boolean> = combine(
+        repository.sessions, repository.visits, repository.bodyRecords, _lastBackup, backupSnoozed
+    ) { sessions, visits, body, last, snoozed ->
+        val dates = sessions.map { it.data } + visits.map { it.data } + body.map { it.data }
+        needsBackup(dates, last, snoozed, todayIso())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     // Sharing & Import
     private val shareWorkoutId = MutableStateFlow<String?>(null)
@@ -209,8 +282,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         settings.edit().putString(KEY_THEME, mode.name).apply()
     }
 
-    fun postFeedback(message: String) {
-        _userFeedback.trySend(message)
+    fun postFeedback(message: String, onUndo: (() -> Unit)? = null) {
+        _userFeedback.trySend(Feedback(message, onUndo))
     }
 
     // --- Search & Filter ---
@@ -276,7 +349,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         val exercise = _exercisePendingDelete.value ?: return
         val result = repository.deleteExercise(exercise.id)
         if (result.isSuccess) {
-            postFeedback("Exercício \"${exercise.nome}\" excluído.")
+            postFeedback("Exercício \"${exercise.nome}\" excluído.") { repository.addExercise(exercise) }
         } else {
             postFeedback(result.exceptionOrNull()?.message ?: "Não foi possível excluir o exercício.")
         }
@@ -350,7 +423,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     fun setWorkoutExercises(selectedIds: Set<String>) {
         val kept = _editorWorkoutRefs.value.filter { it.exercicioId in selectedIds }
         val keptIds = kept.map { it.exercicioId }.toSet()
-        val added = selectedIds.filter { it !in keptIds }.map { WorkoutExerciseRef(exercicioId = it) }
+        val library = repository.exercises.value.associateBy { it.id }
+        val added = selectedIds.filter { it !in keptIds }.mapNotNull { library[it] }.map { WorkoutExerciseRef.forExercise(it) }
         _editorWorkoutRefs.value = kept + added
         _showExercisePickerForWorkout.value = false
     }
@@ -370,6 +444,10 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             current.add(toIndex, item)
             _editorWorkoutRefs.value = current
         }
+    }
+
+    fun toggleComboInWorkoutEditor(index: Int) {
+        _editorWorkoutRefs.value = _editorWorkoutRefs.value.toggleComboWithNext(index)
     }
 
     fun updateWorkoutRefOverride(index: Int, updatedRef: WorkoutExerciseRef) {
@@ -395,7 +473,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             id = _editingWorkout.value?.id ?: UUID.randomUUID().toString(),
             nome = name,
             descricao = _editorWorkoutDesc.value.trim(),
-            exercicios = _editorWorkoutRefs.value
+            exercicios = _editorWorkoutRefs.value.withCleanCombos()
         )
 
         val result = if (_editingWorkout.value == null) {
@@ -423,8 +501,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun confirmDeleteWorkout() {
         val workout = _workoutPendingDelete.value ?: return
+        val index = repository.workouts.value.indexOfFirst { it.id == workout.id }
         repository.deleteWorkout(workout.id)
-        postFeedback("Treino \"${workout.nome}\" excluído.")
+        postFeedback("Treino \"${workout.nome}\" excluído.") { repository.restoreWorkout(workout, index) }
         _workoutPendingDelete.value = null
     }
 
@@ -466,6 +545,10 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         repository.setActiveWorkout(repository.activeWorkout.value?.updateExercise(index, change))
     }
 
+    fun updateActiveNote(text: String) {
+        repository.setActiveWorkout(repository.activeWorkout.value?.copy(observacao = text.take(Limits.OBSERVACAO_CHARS)))
+    }
+
     fun discardActiveWorkout() {
         repository.setActiveWorkout(null)
         _showActiveWorkout.value = false
@@ -489,8 +572,51 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deleteSession(sessionId: String) {
+        val session = repository.sessions.value.find { it.id == sessionId } ?: return
         repository.deleteSession(sessionId)
-        postFeedback("Registro excluído.")
+        postFeedback("Registro excluído.") { repository.saveSession(session) }
+    }
+
+    fun openEditSession(session: WorkoutSession) {
+        _sessionDraft.value = SessionDraft.of(session)
+    }
+
+    fun updateSessionDraft(change: (SessionDraft) -> SessionDraft) {
+        _sessionDraft.value = _sessionDraft.value?.let(change)
+    }
+
+    fun dismissSessionEditor() {
+        _sessionDraft.value = null
+    }
+
+    fun saveSessionDraft() {
+        val session = _sessionDraft.value?.toSession() ?: return
+        repository.saveSession(session)
+        _sessionDraft.value = null
+        postFeedback("Registro corrigido.")
+    }
+
+    // --- Peso e medidas ---
+
+    fun openBodyEditor(record: BodyRecord? = null) {
+        _bodyEditing.value = record
+        _showBodyEditor.value = true
+    }
+
+    fun dismissBodyEditor() {
+        _showBodyEditor.value = false
+        _bodyEditing.value = null
+    }
+
+    fun saveBodyRecord(record: BodyRecord) {
+        repository.saveBodyRecord(record)
+        dismissBodyEditor()
+        postFeedback("Medidas salvas.")
+    }
+
+    fun deleteBodyRecord(record: BodyRecord) {
+        repository.deleteBodyRecord(record.id)
+        postFeedback("Medidas excluídas.") { repository.saveBodyRecord(record) }
     }
 
     // --- Visitas ---
@@ -526,35 +652,38 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun deleteVisit(visit: Visit) {
         repository.deleteVisit(visit.id)
-        postFeedback("Visita excluída.")
+        postFeedback("Visita excluída.") { repository.saveVisit(visit) }
     }
 
-    fun openSessionImport() {
-        _showSessionImport.value = true
+    fun openStudents() {
+        _showStudents.value = true
     }
 
-    fun dismissSessionImport() {
-        _showSessionImport.value = false
+    fun openStudent(reference: String) {
+        _studentInView.value = reference
     }
 
-    /** Lê o treino realizado que um aluno enviou e o abre como visita, para conferir e salvar. */
-    fun importSession(rawInput: String) {
-        val session = JsonSerialization.parseSession(rawInput).getOrNull()
-        when {
-            session != null -> receiveSession(session)
-            JsonSerialization.parseSharePackage(rawInput).isSuccess ->
-                postFeedback("Este código é de um treino para montar. Cole em Compartilhar > Receber.")
-            else -> postFeedback("Código inválido ou incompleto. Copie a mensagem inteira.")
-        }
+    /** Da página de um aluno volta para a lista, e dela para Visitas. */
+    fun closeStudents() {
+        if (_studentInView.value != null) _studentInView.value = null else _showStudents.value = false
     }
 
+    /** Abre como visita o treino que um aluno fez e enviou, para conferir, avaliar e salvar. */
     private fun receiveSession(session: WorkoutSession) {
         val saved = repository.visits.value.find { it.treino?.id == session.id }
         _visitEditing.value = saved ?: Visit(data = session.data, inicio = session.inicio, treino = session)
-        _showSessionImport.value = false
         _currentTab.value = BottomTab.VISITAS
         _showVisitEditor.value = true
         if (saved != null) postFeedback("Este treino já tinha sido importado.")
+    }
+
+    private fun receiveEvaluation(evaluation: WorkoutEvaluation) {
+        if (repository.saveEvaluation(evaluation)) {
+            openProgress()
+            postFeedback("Avaliação guardada no treino.")
+        } else {
+            postFeedback("O treino desta avaliação não está no histórico deste celular.")
+        }
     }
 
     // --- Sharing & Package Creation ---
@@ -573,15 +702,17 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     // --- Import Flow ---
 
+    /** Reconhece sozinho o que chegou: treino para montar, treino feito por um aluno ou avaliação do personal. */
     fun analyzeImportPayload(rawInput: String) {
         if (rawInput.isBlank()) {
-            postFeedback("Insira ou cole o código do treino.")
+            postFeedback("Cole a mensagem ou o código recebido.")
             return
         }
         val result = JsonSerialization.parseSharePackage(rawInput)
         if (result.isFailure) {
             JsonSerialization.parseSession(rawInput).getOrNull()?.let { return receiveSession(it) }
-            postFeedback("Código de treino inválido ou corrompido.")
+            JsonSerialization.parseEvaluation(rawInput).getOrNull()?.let { return receiveEvaluation(it) }
+            postFeedback("Código inválido ou incompleto. Copie a mensagem inteira.")
             return
         }
 
@@ -603,7 +734,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     /** Link de um QR Code lido pela câmera do celular. */
     fun openReceivedLink(link: String) {
         // Abrir por cima de uma edição perderia o que ainda não foi salvo
-        if (_showWorkoutEditor.value || _showExerciseEditor.value || _showVisitEditor.value) {
+        if (_showWorkoutEditor.value || _showExerciseEditor.value || _showVisitEditor.value ||
+            _showBodyEditor.value || _sessionDraft.value != null
+        ) {
             postFeedback("Salve ou feche a edição e leia o QR Code de novo.")
             return
         }
@@ -611,7 +744,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _viewingWorkout.value = null
         _showActiveWorkout.value = false
         _showProgress.value = false
-        _showSessionImport.value = false
+        _studentInView.value = null
+        _showStudents.value = false
         _showSettingsDialog.value = false
         _showQrDialog.value = false
         _currentTab.value = BottomTab.COMPARTILHAR
@@ -704,12 +838,15 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun exportBackupFile(uri: Uri) {
         _showSettingsDialog.value = false
-        writeFile(uri, JsonSerialization.fullBackupToJson(repository.exportFullBackup()))
+        writeFile(uri, JsonSerialization.fullBackupToJson(repository.exportFullBackup())) {
+            _lastBackup.value = todayIso()
+            settings.edit().putString(KEY_LAST_BACKUP, _lastBackup.value).apply()
+        }
     }
 
-    fun exportWorkoutFile(uri: Uri) {
-        val pkg = _sharePackage.value ?: return
-        writeFile(uri, JsonSerialization.sharePackageToJson(pkg))
+    fun snoozeBackupReminder() {
+        backupSnoozed.value = todayIso()
+        settings.edit().putString(KEY_BACKUP_SNOOZED, backupSnoozed.value).apply()
     }
 
     private fun readFile(uri: Uri, onRead: (String) -> Unit) {
@@ -732,7 +869,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun writeFile(uri: Uri, content: String) {
+    private fun writeFile(uri: Uri, content: String, onSaved: () -> Unit) {
         viewModelScope.launch {
             val saved = try {
                 withContext(Dispatchers.IO) {
@@ -743,6 +880,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: SecurityException) {
                 false
             }
+            if (saved) onSaved()
             postFeedback(if (saved) "Arquivo salvo." else "Não foi possível salvar o arquivo.")
         }
     }
@@ -757,5 +895,7 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     private companion object {
         const val KEY_THEME = "theme_mode"
+        const val KEY_LAST_BACKUP = "last_backup"
+        const val KEY_BACKUP_SNOOZED = "backup_snoozed"
     }
 }

@@ -185,7 +185,7 @@ object ExerciseCatalog {
     """
 
     private const val CARDIO = """
-        Caminhada na Esteira | Esteira | Postura ereta e ritmo em que ainda dá para conversar. Anotar minutos nas repetições.
+        Caminhada na Esteira | Esteira | Postura ereta e ritmo em que ainda dá para conversar.
         Caminhada Inclinada na Esteira | Esteira | Inclinação moderada, sem se pendurar no apoio.
         Tiros na Esteira (HIIT) | Esteira | Alternar corrida forte e caminhada, por exemplo 30 s por 60 s. Aquecer antes.
         Esteira Curva | Esteira curva | O ritmo vem das suas passadas; começar devagar.
@@ -207,7 +207,7 @@ object ExerciseCatalog {
         Polichinelo | Peso corporal | Abrir e fechar braços e pernas com saltos leves.
         Corrida Parada com Joelhos Altos | Peso corporal | Subir os joelhos até a altura do quadril, em ritmo rápido.
         Step | Plataforma de step | Subir e descer alternando as pernas, com o pé inteiro na plataforma.
-        Aula de Dança ou Ritmos | Sala de aula | Aula coletiva; anotar os minutos.
+        Aula de Dança ou Ritmos | Sala de aula | Aula coletiva.
     """
 
     private const val CALISTHENICS = """

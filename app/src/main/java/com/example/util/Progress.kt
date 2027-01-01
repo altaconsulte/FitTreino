@@ -10,7 +10,9 @@ enum class ProgressMetric(val label: String, val unit: String) {
     UNIDADES("Unidades", "un."),
     UM_RM("1RM estimado", "kg"),
     VOLUME("Volume", "kg"),
-    REPETICOES("Repetições", "rep.")
+    REPETICOES("Repetições", "rep."),
+    MINUTOS("Tempo", "min"),
+    DISTANCIA("Distância", "km")
 }
 
 /** Acima disso a estimativa de 1RM deixa de ser confiável. */
@@ -24,7 +26,9 @@ fun ExerciseLog.valueOf(metric: ProgressMetric): Double? = when (metric) {
     ProgressMetric.VOLUME -> series
         .sumOf { (it.repeticoes ?: 0) * (it.kg(unidade) ?: 0.0) }
         .takeIf { it > 0 }
-    ProgressMetric.REPETICOES -> series.mapNotNull { it.repeticoes }.maxOrNull()?.toDouble()
+    ProgressMetric.REPETICOES -> series.mapNotNull { it.repeticoes }.maxOrNull()?.toDouble().takeIf { !unidade.cardio }
+    ProgressMetric.MINUTOS -> series.sumOf { it.repeticoes ?: 0 }.toDouble().takeIf { it > 0 && unidade.cardio }
+    ProgressMetric.DISTANCIA -> series.sumOf { it.carga ?: 0.0 }.takeIf { it > 0 && unidade.cardio }
 }
 
 private fun SetLog.kg(unidade: LoadUnit): Double? = carga?.takeIf { it > 0 }?.let(unidade::toKg)
@@ -55,6 +59,7 @@ fun progressOf(sessions: List<WorkoutSession>, exerciseId: String, metric: Progr
     }
 
 fun SetLog.label(unidade: LoadUnit = LoadUnit()): String = when {
+    unidade.cardio -> listOfNotNull(repeticoes?.let { "$it min" }, carga?.let { "${it.formatCarga()} km" }).joinToString(" · ")
     repeticoes != null && carga != null -> "$repeticoes×${carga.formatCarga()} ${unidade.symbol}"
     repeticoes != null -> "$repeticoes rep."
     carga != null -> "${carga.formatCarga()} ${unidade.symbol}"

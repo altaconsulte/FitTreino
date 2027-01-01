@@ -46,6 +46,7 @@ import com.example.ui.components.SecondaryButton
 import com.example.util.alphabetical
 import com.example.util.matching
 import com.example.util.mostSimilarTo
+import com.example.util.namesLookAlike
 import com.example.util.normalizedForSearch
 import com.example.util.plural
 
@@ -146,7 +147,9 @@ private fun ConfirmReplaceDialog(
     onConfirm: (sameMovement: Boolean, deleteOld: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var sameMovement by rememberSaveable { mutableStateOf(true) }
+    // Juntar históricos de movimentos diferentes não tem volta, então na dúvida fica desmarcado
+    val alike = remember(old, new) { namesLookAlike(old.nome, new.nome) }
+    var sameMovement by rememberSaveable { mutableStateOf(alike) }
     // Um exercício criado pela pessoa fica sem uso depois da troca; os da biblioteca podem servir de novo
     var deleteOld by rememberSaveable { mutableStateOf(mustDelete || !ExerciseCatalog.isLibraryId(old.id)) }
 
@@ -166,7 +169,8 @@ private fun ConfirmReplaceDialog(
                     checked = sameMovement,
                     onChange = { sameMovement = it },
                     title = "É o mesmo exercício",
-                    detail = "Leva junto o peso, o histórico, a evolução e as visitas. Desmarque se for um exercício diferente.",
+                    detail = "Leva junto o peso, o histórico, a evolução e as visitas. " +
+                        if (alike) "Desmarque se for um exercício diferente." else "Os nomes são diferentes: marque só se for o mesmo movimento.",
                     modifier = Modifier.testTag("check_same_movement")
                 )
                 if (!mustDelete) {

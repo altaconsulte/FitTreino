@@ -104,12 +104,6 @@ fun ShareScreen(
     var choosingSheet by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val saveFileLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) viewModel.exportWorkoutFile(uri)
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
@@ -138,7 +132,7 @@ fun ShareScreen(
                     if (qrBitmap != null) {
                         viewModel.openQrCodeDialog()
                     } else {
-                        viewModel.postFeedback("Este treino é grande demais para um QR Code. Envie o código ou o arquivo.")
+                        viewModel.postFeedback("Este treino é grande demais para um QR Code. Use Compartilhar.")
                     }
                 },
                 onCopyCode = { pkg ->
@@ -149,8 +143,7 @@ fun ShareScreen(
                     viewModel.postFeedback("Código copiado.")
                 },
                 onShareIntent = { sendStep = 1 },
-                onShareImage = { choosingSheet = true },
-                onSaveFile = { pkg -> saveFileLauncher.launch(fileNameFor(pkg.treino)) }
+                onShareImage = { choosingSheet = true }
             )
         } else {
             ReceiveWorkoutTab(viewModel = viewModel)
@@ -221,11 +214,6 @@ fun ShareScreen(
     }
 }
 
-private fun fileNameFor(workout: Workout): String {
-    val clean = workout.nome.replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').take(40)
-    return "${clean.ifEmpty { "treino" }}.json"
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareWorkoutTab(
@@ -237,7 +225,6 @@ fun ShareWorkoutTab(
     onCopyCode: (WorkoutSharePackage) -> Unit,
     onShareIntent: (WorkoutSharePackage) -> Unit,
     onShareImage: () -> Unit,
-    onSaveFile: (WorkoutSharePackage) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -308,24 +295,14 @@ fun ShareWorkoutTab(
                     .fillMaxWidth()
                     .testTag("btn_open_qr_dialog")
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(
-                    text = "Copiar código",
-                    icon = AppIcons.ContentCopy,
-                    onClick = { onCopyCode(sharePackage) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("btn_copy_base64_code")
-                )
-                SecondaryButton(
-                    text = "Salvar arquivo",
-                    icon = AppIcons.Download,
-                    onClick = { onSaveFile(sharePackage) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("btn_download_json")
-                )
-            }
+            SecondaryButton(
+                text = "Copiar código",
+                icon = AppIcons.ContentCopy,
+                onClick = { onCopyCode(sharePackage) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("btn_copy_base64_code")
+            )
         }
     }
 }
@@ -355,7 +332,8 @@ fun ReceiveWorkoutTab(
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Text(
-            text = "Para um QR Code, toque abaixo e fotografe a tela do outro celular. Se recebeu por mensagem, cole o código.",
+            text = "Serve para um treino novo, o treino que um aluno fez ou a avaliação do personal: o app reconhece qual é. " +
+                "Cole a mensagem inteira, ou fotografe o QR Code na tela do outro celular.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -376,7 +354,7 @@ fun ReceiveWorkoutTab(
         OutlinedTextField(
             value = codeInput,
             onValueChange = { codeInput = it },
-            label = { Text("Código do treino") },
+            label = { Text("Mensagem ou código recebido") },
             minLines = 4,
             maxLines = 6,
             shape = MaterialTheme.shapes.medium,
@@ -410,7 +388,7 @@ fun ReceiveWorkoutTab(
             )
         }
         PrimaryButton(
-            text = "Ver treino",
+            text = "Abrir",
             onClick = { viewModel.analyzeImportPayload(codeInput) },
             enabled = codeInput.isNotBlank(),
             modifier = Modifier

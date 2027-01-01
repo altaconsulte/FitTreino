@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.theme.ThemeMode
+import com.example.util.formatDate
 
 private val ThemeMode.label: String
     get() = when (this) {
@@ -33,12 +34,15 @@ private val ThemeMode.label: String
         ThemeMode.DARK -> "Escuro"
     }
 
+const val BACKUP_FILE_NAME = "fittreino-backup.json"
+
 @Composable
 fun SettingsBackupDialog(
     viewModel: FitTreinoViewModel,
     onDismiss: () -> Unit
 ) {
     val currentThemeMode by viewModel.themeMode.collectAsState()
+    val lastBackup by viewModel.lastBackup.collectAsState()
     var showResetConfirm by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -83,7 +87,8 @@ fun SettingsBackupDialog(
 
                 SectionTitle("Backup", modifier = Modifier.padding(top = 16.dp))
                 Text(
-                    text = "Um arquivo com todos os seus exercícios, treinos, cargas e visitas.",
+                    text = "Um arquivo com todos os seus exercícios, treinos, cargas, visitas e medidas. Último backup: " +
+                        (lastBackup?.let(::formatDate) ?: "nenhum neste celular") + ".",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -95,7 +100,7 @@ fun SettingsBackupDialog(
                 ) {
                     SecondaryButton(
                         text = "Exportar",
-                        onClick = { exportLauncher.launch("fittreino-backup.json") },
+                        onClick = { exportLauncher.launch(BACKUP_FILE_NAME) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("btn_export_backup")

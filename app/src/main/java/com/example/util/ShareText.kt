@@ -6,6 +6,7 @@ import android.content.Intent
 import com.example.data.JsonSerialization
 import com.example.model.Visit
 import com.example.model.VisitFilter
+import com.example.model.WorkoutEvaluation
 import com.example.model.WorkoutSession
 import com.example.model.WorkoutSharePackage
 
@@ -92,7 +93,22 @@ fun sessionMessage(session: WorkoutSession): String = buildString {
     session.weightSummary()?.let(::appendLine)
     appendLine()
     session.exercicios.forEach { appendLine("${it.nome}: ${it.label()}") }
+    if (session.observacao.isNotBlank()) {
+        appendLine()
+        appendLine("Observação: ${session.observacao}")
+    }
     appendLine()
-    appendLine("Para importar: copie esta mensagem inteira e cole em Visitas > Importar treino, no app FitTreino.")
+    appendLine("Para importar: copie esta mensagem inteira e cole em Compartilhar > Receber, no app FitTreino.")
     append(JsonSerialization.sessionToBase64(session))
+}
+
+/** Resposta do personal ao aluno: dá para ler sem o app, e o código a guarda no histórico dele. */
+fun evaluationMessage(session: WorkoutSession, text: String): String = buildString {
+    appendLine("Avaliação do treino: ${session.treinoNome}")
+    appendLine("${formatDate(session.data)}, início em ${formatTime(session.inicio)}")
+    appendLine()
+    appendLine(text.trim())
+    appendLine()
+    appendLine("Para guardar no seu histórico: copie esta mensagem inteira e cole em Compartilhar > Receber, no app FitTreino.")
+    append(JsonSerialization.evaluationToBase64(WorkoutEvaluation(session.id, text.trim())))
 }

@@ -15,8 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +40,10 @@ import com.example.ui.screens.ExerciseEditorScreen
 import com.example.ui.screens.ExercisesScreen
 import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.ReplaceExerciseScreen
-import com.example.ui.screens.SessionImportScreen
+import com.example.ui.screens.BodyEditorScreen
+import com.example.ui.screens.SessionEditorScreen
+import com.example.ui.screens.StudentScreen
+import com.example.ui.screens.StudentsScreen
 import com.example.ui.screens.ShareScreen
 import com.example.ui.screens.VisitEditorScreen
 import com.example.ui.screens.VisitsScreen
@@ -88,6 +93,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val PROGRESS_STATE = "progress"
+private const val STUDENTS_STATE = "students"
+private const val STUDENT_STATE = "student"
+
 @Composable
 fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val currentTab by viewModel.currentTab.collectAsState()
@@ -100,7 +109,10 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
     val showActiveWorkout by viewModel.showActiveWorkout.collectAsState()
     val activeWorkout by viewModel.repository.activeWorkout.collectAsState()
     val showProgress by viewModel.showProgress.collectAsState()
-    val showSessionImport by viewModel.showSessionImport.collectAsState()
+    val showStudents by viewModel.showStudents.collectAsState()
+    val studentInView by viewModel.studentInView.collectAsState()
+    val sessionDraft by viewModel.sessionDraft.collectAsState()
+    val showBodyEditor by viewModel.showBodyEditor.collectAsState()
     val exerciseToReplace by viewModel.exerciseToReplace.collectAsState()
     val exercises by viewModel.repository.exercises.collectAsState()
 
@@ -109,11 +121,22 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
 
     // collectLatest: um aviso novo substitui o anterior em vez de entrar na fila
     LaunchedEffect(viewModel) {
-        viewModel.userFeedback.collectLatest { message ->
-            snackbarHostState.showSnackbar(message)
+        viewModel.userFeedback.collectLatest { feedback ->
+            val result = snackbarHostState.showSnackbar(
+                message = feedback.message,
+                actionLabel = if (feedback.onUndo != null) "Desfazer" else null,
+                duration = if (feedback.onUndo != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) feedback.onUndo?.invoke()
         }
     }
 
+    // Ao voltar de uma edição, a tela continua na mesma aba e posição; só ao fechá-la recomeça do início
+    LaunchedEffect(showProgress) { if (!showProgress) tabStateHolder.removeState(PROGRESS_STATE) }
+    LaunchedEffect(showStudents) { if (!showStudents) tabStateHolder.removeState(STUDENTS_STATE) }
+    LaunchedEffect(studentInView) { if (studentInView == null) tabStateHolder.removeState(STUDENT_STATE) }
+
+    val student = studentInView
     val workoutInView = viewingWorkout
     val replacing = exerciseToReplace
     when {
@@ -135,16 +158,28 @@ fun FitTreinoApp(viewModel: FitTreinoViewModel) {
             snackbarHostState = snackbarHostState
         )
 
-        showSessionImport -> SessionImportScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
-
         showVisitEditor -> VisitEditorScreen(
             viewModel = viewModel,
             snackbarHostState = snackbarHostState
         )
 
-        showProgress -> ProgressScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
+        sessionDraft != null -> sessionDraft?.let { SessionEditorScreen(viewModel, it, snackbarHostState) }
+
+        showBodyEditor -> BodyEditorScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
+
+        showProgress -> tabStateHolder.SaveableStateProvider(PROGRESS_STATE) {
+            ProgressScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
+        }
 
         replacing != null -> ReplaceExerciseScreen(viewModel = viewModel, exercise = replacing, snackbarHostState = snackbarHostState)
+
+        showStudents -> tabStateHolder.SaveableStateProvider(student?.let { STUDENT_STATE } ?: STUDENTS_STATE) {
+            if (student != null) {
+                StudentScreen(viewModel, student, snackbarHostState)
+            } else {
+                StudentsScreen(viewModel, snackbarHostState)
+            }
+        }
 
         else -> Scaffold(
             containerColor = MaterialTheme.colorScheme.background,

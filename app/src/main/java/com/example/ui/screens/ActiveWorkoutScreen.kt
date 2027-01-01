@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,18 +67,22 @@ import androidx.compose.ui.unit.dp
 import com.example.model.ActiveExercise
 import com.example.model.ActiveWorkout
 import com.example.model.Exercise
+import com.example.model.MuscleGroup
 import com.example.model.SetDraft
 import com.example.model.Workout
-import com.example.model.WorkoutExerciseRef
+import com.example.model.comboPositions
 import com.example.ui.FitTreinoViewModel
 import com.example.ui.components.BottomActionBar
 import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.ExerciseThumbnail
+import com.example.ui.components.KeepScreenOn
 import com.example.ui.components.LoadUnitPanel
 import com.example.ui.components.PrimaryButton
 import com.example.util.Limits
 import com.example.util.estimatedKgLabel
+import com.example.util.fieldLabel
 import com.example.util.formatCarga
+import com.example.util.repsLabel
 
 private val LabelWidth = 92.dp
 private val AddWidth = 44.dp
@@ -92,13 +97,20 @@ fun ActiveWorkoutScreen(viewModel: FitTreinoViewModel, active: ActiveWorkout) {
     val workouts by viewModel.repository.workouts.collectAsState()
     val exercises by viewModel.repository.exercises.collectAsState()
     val workout = workouts.find { it.id == active.treinoId }
-    val refs = remember(workout) { workout?.exercicios.orEmpty().associateBy { it.exercicioId } }
+    val refs = remember(workout) {
+        val list = workout?.exercicios.orEmpty()
+        list.zip(list.comboPositions()).associateBy { it.first.exercicioId }
+    }
     val exerciseMap = remember(exercises) { exercises.associateBy { it.id } }
 
     var confirmFinish by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
+    // Texto local: esperar o valor voltar do armazenamento faria o cursor pular ao digitar rápido
+    var note by remember { mutableStateOf(active.observacao) }
+
     BackHandler { viewModel.leaveActiveWorkout() }
+    KeepScreenOn()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -171,12 +183,38 @@ fun ActiveWorkoutScreen(viewModel: FitTreinoViewModel, active: ActiveWorkout) {
                 )
             }
             itemsIndexed(active.exercicios, key = { index, item -> "${item.exercicioId}-$index" }) { index, item ->
+                val exercise = exerciseMap[item.exercicioId]
+                val (ref, combo) = refs[item.exercicioId] ?: (null to null)
                 ActiveExerciseTable(
                     index = index,
                     item = item,
-                    exercise = exerciseMap[item.exercicioId],
-                    ref = refs[item.exercicioId],
+                    exercise = exercise,
+                    details = listOfNotNull(
+                        exercise?.maquina?.ifBlank { null },
+                        combo?.name,
+                        when {
+                            combo?.isLast == false -> "sem intervalo"
+                            else -> ref?.descansoSegundos?.takeIf { it > 0 }?.let { "intervalo ${it}s" }
+                        }
+                    ).joinToString(" · "),
                     onChange = { change -> viewModel.updateActiveExercise(index, change) }
+                )
+            }
+            item(key = "observacao") {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = {
+                        note = it.take(Limits.OBSERVACAO_CHARS)
+                        viewModel.updateActiveNote(note)
+                    },
+                    label = { Text("Observação do treino (opcional)") },
+                    minLines = 2,
+                    maxLines = 6,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .testTag("input_active_note")
                 )
             }
         }
@@ -221,19 +259,24 @@ private fun planChanges(workout: Workout, active: ActiveWorkout): List<String> {
     return workout.exercicios.zip(active.nextPlan(workout).exercicios)
         .filter { (before, after) -> before != after }
         .map { (_, after) ->
-            val load = after.carga?.let { " × ${it.formatCarga()} ${after.unidade.symbol}" }.orEmpty()
-            "• ${names[after.exercicioId]}: ${after.repeticoes}$load"
+            val separator = if (after.unidade.cardio) " · " else " × "
+            val load = after.carga?.let { "$separator${it.formatCarga()} ${after.unidade.symbol}" }.orEmpty()
+            "• ${names[after.exercicioId]}: ${after.repsLabel()}$load"
         }
 }
 
 /** Uma coluna por série, como na ficha de papel. Com muitas séries, a tabela rola para o lado. */
 @Composable
-private fun ActiveExerciseTable(
+internal fun ActiveExerciseTable(
     index: Int,
     item: ActiveExercise,
     exercise: Exercise?,
-    ref: WorkoutExerciseRef?,
-    onChange: ((ActiveExercise) -> ActiveExercise) -> Unit
+    details: String,
+    onChange: ((ActiveExercise) -> ActiveExercise) -> Unit,
+    skipLabel: String = "Não fiz",
+    unskipLabel: String = "Vou fazer",
+    /** Destaca o que difere do planejado. */
+    markChanges: Boolean = true
 ) {
     var choosingUnit by rememberSaveable { mutableStateOf(false) }
 
@@ -245,10 +288,6 @@ private fun ActiveExerciseTable(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = "${index + 1}. ${item.nome}", style = MaterialTheme.typography.titleMedium)
-                val details = listOfNotNull(
-                    exercise?.maquina?.ifBlank { null },
-                    ref?.descansoSegundos?.takeIf { it > 0 }?.let { "intervalo ${it}s" }
-                ).joinToString(" · ")
                 if (details.isNotEmpty()) {
                     Text(
                         text = details,
@@ -261,7 +300,7 @@ private fun ActiveExerciseTable(
                 onClick = { onChange { it.copy(skipped = !it.skipped) } },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary),
                 modifier = Modifier.testTag("btn_skip_$index")
-            ) { Text(if (item.skipped) "Vou fazer" else "Não fiz") }
+            ) { Text(if (item.skipped) unskipLabel else skipLabel) }
         }
         if (item.skipped) return@Column
 
@@ -273,21 +312,21 @@ private fun ActiveExerciseTable(
             Column(modifier = Modifier.width(LabelWidth * scale.coerceAtMost(1.3f))) {
                 RowLabel("Série", Modifier.height(HeaderHeight * scale).background(MaterialTheme.colorScheme.surfaceVariant))
                 HorizontalDivider(color = line)
-                RowLabel("Repetições", Modifier.height(CellHeight * scale))
+                RowLabel(if (item.unidade.cardio) "Minutos" else "Repetições", Modifier.height(CellHeight * scale))
                 HorizontalDivider(color = line)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(CellHeight * scale)
-                        .clickable(onClickLabel = "Trocar entre kg e unidades") { choosingUnit = !choosingUnit }
+                        .clickable(onClickLabel = "Trocar a unidade") { choosingUnit = !choosingUnit }
                         .testTag("btn_unit_$index")
                 ) {
-                    RowLabel(if (item.unidade.emUnidades) "Unidades" else "Peso (kg)", Modifier.weight(1f))
+                    RowLabel(item.unidade.fieldLabel(), Modifier.weight(1f))
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            SetColumns(index, item, scale, onChange, Modifier.weight(1f))
+            SetColumns(index, item, scale, markChanges, onChange, Modifier.weight(1f))
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -305,9 +344,10 @@ private fun ActiveExerciseTable(
             LoadUnitPanel(
                 unit = item.unidade,
                 carga = item.doneSets().lastOrNull()?.carga,
-                onChange = { unit -> onChange { it.copy(unidade = unit) } },
+                onChange = { unit -> onChange { it.withUnit(unit) } },
                 testTag = "unidade_$index",
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                allowCardio = item.unidade.cardio || exercise?.grupoMuscular == MuscleGroup.CARDIO
             )
         } else {
             estimatedKgLabel(item.doneSets().lastOrNull()?.carga, item.unidade)?.let {
@@ -327,6 +367,7 @@ private fun SetColumns(
     index: Int,
     item: ActiveExercise,
     scale: Float,
+    markChanges: Boolean,
     onChange: ((ActiveExercise) -> ActiveExercise) -> Unit,
     modifier: Modifier
 ) {
@@ -360,7 +401,7 @@ private fun SetColumns(
                         )
                     }
                     HorizontalDivider(color = line)
-                    SetCells(index, setIndex, set, item, CellHeight * scale) { changed ->
+                    SetCells(index, setIndex, set, item, markChanges, CellHeight * scale) { changed ->
                         onChange { current ->
                             current.copy(sets = current.sets.mapIndexed { i, old -> if (i == setIndex) changed else old })
                         }
@@ -377,16 +418,17 @@ private fun SetCells(
     setIndex: Int,
     set: SetDraft,
     item: ActiveExercise,
+    markChanges: Boolean,
     height: Dp,
     onChange: (SetDraft) -> Unit
 ) {
     // Texto local: esperar o valor voltar do armazenamento faria o cursor pular ao digitar rápido
     var reps by remember { mutableStateOf(set.reps) }
-    var carga by remember { mutableStateOf(set.carga) }
+    var carga by remember(item.unidade.cardio) { mutableStateOf(set.carga) }
     TableCell(
-        label = "Repetições da série ${setIndex + 1}",
+        label = "${if (item.unidade.cardio) "Minutos" else "Repetições"} da série ${setIndex + 1}",
         value = reps,
-        changed = reps != item.planned.reps,
+        changed = markChanges && reps != item.planned.reps,
         height = height,
         keyboardType = KeyboardType.Number,
         testTag = "input_log_reps_$index-$setIndex"
@@ -396,9 +438,13 @@ private fun SetCells(
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     TableCell(
-        label = "Peso da série ${setIndex + 1}, em ${if (item.unidade.emUnidades) "unidades" else "quilos"}",
+        label = when {
+            item.unidade.cardio -> "Distância da série ${setIndex + 1}, em quilômetros"
+            item.unidade.emUnidades -> "Peso da série ${setIndex + 1}, em unidades"
+            else -> "Peso da série ${setIndex + 1}, em quilos"
+        },
         value = carga,
-        changed = carga != item.planned.carga,
+        changed = markChanges && carga != item.planned.carga,
         height = height,
         keyboardType = KeyboardType.Decimal,
         testTag = "input_log_carga_$index-$setIndex"

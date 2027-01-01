@@ -56,3 +56,33 @@ fun formatDuration(minutes: Int): String = when {
     minutes % 60 == 0 -> "${minutes / 60}h"
     else -> String.format(Locale.US, "%dh%02d", minutes / 60, minutes % 60)
 }
+
+private const val DAY_MILLIS = 86_400_000L
+
+/** "2026-12-27" -> "2026-12" */
+fun monthOf(iso: String): String = iso.take(7)
+
+/** "2026-12" e 1 -> "2027-01" */
+fun shiftMonth(month: String, by: Int): String {
+    val total = month.take(4).toInt() * 12 + month.drop(5).toInt() - 1 + by
+    return String.format(Locale.US, "%04d-%02d", total / 12, total % 12 + 1)
+}
+
+/** "2026-12" -> "dezembro de 2026" */
+fun monthLabel(month: String): String =
+    isoToUtcMillis("$month-01")?.let { format("MMMM", PT_BR).format(Date(it)) + " de " + month.take(4) } ?: month
+
+/** Os dias do mês em ordem, com null nas casas vazias antes do dia 1. A semana começa no domingo. */
+fun monthCells(month: String): List<String?> {
+    val first = isoToUtcMillis("$month-01") ?: return emptyList()
+    val next = isoToUtcMillis("${shiftMonth(month, 1)}-01") ?: return emptyList()
+    val blanks = Math.floorMod(first / DAY_MILLIS + 4, 7L).toInt() // 1/1/1970 foi uma quinta-feira
+    return List(blanks) { null } + (0 until (next - first) / DAY_MILLIS).map { utcMillisToIso(first + it * DAY_MILLIS) }
+}
+
+/** Dias de [from] até [to]; negativo se [to] vem antes. */
+fun daysBetween(from: String, to: String): Long? {
+    val start = isoToUtcMillis(from) ?: return null
+    val end = isoToUtcMillis(to) ?: return null
+    return (end - start) / DAY_MILLIS
+}
