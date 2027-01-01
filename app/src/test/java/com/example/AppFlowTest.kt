@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -520,5 +522,36 @@ class AppFlowTest {
         rule.onNodeWithText("Restaurar o padrão?").assertIsDisplayed()
         rule.onNodeWithText("Cancelar").performClick()
         rule.onNodeWithText("Aparência").assertIsDisplayed()
+    }
+
+    @Test
+    fun createsAMissingExerciseWhileChoosingForTheWorkout() {
+        val workout = viewModel.repository.workouts.value.first()
+        rule.runOnUiThread { viewModel.openEditWorkout(workout) }
+        tap("btn_open_exercise_picker")
+        // Marca um da biblioteca antes: a marcação não pode se perder
+        val other = viewModel.repository.exercises.value.first { it.nome == "Caminhada na Esteira" }
+        rule.onNodeWithTag("input_search_picker").performTextInput("caminhada na esteira")
+        tap("pick_${other.id}")
+        rule.onNodeWithTag("input_search_picker").performTextReplacement("supino torto")
+        rule.onNodeWithText("Nenhum exercício encontrado.").assertIsDisplayed()
+
+        // Desistir volta para a mesma busca
+        rule.onNodeWithText("Criar \"Supino torto\"").performClick()
+        tap("btn_cancel_exercise")
+        rule.onNodeWithTag("input_search_picker").assertTextEquals("supino torto")
+
+        tap("btn_create_in_picker")
+        rule.onNodeWithTag("input_exercise_name").assertTextContains("Supino torto")
+        tap("btn_save_exercise")
+        val created = viewModel.repository.exercises.value.last()
+        assertEquals("Supino torto", created.nome)
+        rule.onNodeWithTag("pick_${created.id}").assertIsDisplayed().assertIsOn()
+        tap("btn_confirm_exercise_picker")
+        tap("btn_save_workout")
+        assertEquals(
+            workout.exercicios.map { it.exercicioId } + other.id + created.id,
+            viewModel.repository.workouts.value.first().exercicios.map { it.exercicioId }
+        )
     }
 }

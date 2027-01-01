@@ -43,9 +43,10 @@ fun ExerciseEditorScreen(
     // Fixa o exercício original: o ViewModel o limpa ao fechar a tela
     val editing by viewModel.exerciseEditing.collectAsState()
     val initial = remember { editing }
+    val start by viewModel.newExerciseStart.collectAsState()
 
-    var nome by rememberSaveable { mutableStateOf(initial?.nome.orEmpty()) }
-    var grupo by rememberSaveable { mutableStateOf(initial?.grupoMuscular ?: MuscleGroup.PEITO) }
+    var nome by rememberSaveable { mutableStateOf(initial?.nome ?: start.first) }
+    var grupo by rememberSaveable { mutableStateOf(initial?.grupoMuscular ?: start.second ?: MuscleGroup.PEITO) }
     var maquina by rememberSaveable { mutableStateOf(initial?.maquina.orEmpty()) }
     var observacoes by rememberSaveable { mutableStateOf(initial?.observacoes.orEmpty()) }
 

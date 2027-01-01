@@ -79,13 +79,7 @@ fun WorkoutEditorScreen(
     val exerciseMap = remember(allExercises) { allExercises.associateBy { it.id } }
 
     if (showExercisePicker) {
-        ExercisePickerScreen(
-            allExercises = allExercises,
-            initialSelection = refs.map { it.exercicioId }.toSet(),
-            snackbarHostState = snackbarHostState,
-            onConfirm = { viewModel.setWorkoutExercises(it) },
-            onDismiss = { viewModel.dismissExercisePickerForWorkout() }
-        )
+        ExercisePickerScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
         return
     }
 
