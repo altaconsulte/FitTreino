@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,25 +55,56 @@ import com.example.util.plural
 
 /** Escolha dos exercícios que compõem um treino. */
 @Composable
-fun ExercisePickerScreen(
-    allExercises: List<Exercise>,
-    initialSelection: Set<String>,
-    snackbarHostState: SnackbarHostState,
-    onConfirm: (Set<String>) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var selected by remember { mutableStateOf(initialSelection) }
+fun ExercisePickerScreen(viewModel: FitTreinoViewModel, snackbarHostState: SnackbarHostState) {
+    val allExercises by viewModel.repository.exercises.collectAsState()
+    val refs by viewModel.editorWorkoutRefs.collectAsState()
+    val selected by viewModel.pickerSelection.collectAsState()
+    val created by viewModel.createdInPicker.collectAsState()
+    val isCreating by viewModel.showExerciseEditor.collectAsState()
+
+    // Ficam aqui para sobreviver à criação de um exercício; depois dela a busca recomeça limpa
+    val search = rememberSaveable(created.size) { mutableStateOf("") }
+    val group = rememberSaveable(created.size) { mutableStateOf<MuscleGroup?>(null) }
+
+    if (isCreating) {
+        ExerciseEditorScreen(viewModel = viewModel, snackbarHostState = snackbarHostState)
+        return
+    }
 
     ExerciseSearchList(
         title = "Escolher exercícios",
-        // O que já está no treino vem primeiro, para não se perder na lista
-        exercises = remember(allExercises) { allExercises.alphabetical().sortedByDescending { it.id in initialSelection } },
+        // O recém-criado e o que já está no treino vêm primeiro, para não se perderem na lista
+        exercises = remember(allExercises, refs, created) {
+            val inWorkout = refs.map { it.exercicioId }.toSet()
+            allExercises.alphabetical().sortedBy {
+                when (it.id) {
+                    in created -> 0
+                    in inWorkout -> 1
+                    else -> 2
+                }
+            }
+        },
         snackbarHostState = snackbarHostState,
-        onDismiss = onDismiss,
+        onDismiss = { viewModel.dismissExercisePickerForWorkout() },
+        search = search,
+        group = group,
+        aboveList = {
+            val newName = search.value.trim().replaceFirstChar(Char::uppercase)
+                .takeUnless { it.isEmpty() || viewModel.repository.isExerciseNameDuplicate(it) }
+            SecondaryButton(
+                text = if (newName == null) "Criar exercício" else "Criar \"$newName\"",
+                icon = Icons.Default.Add,
+                onClick = { viewModel.openCreateExercise(newName.orEmpty(), group.value) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("btn_create_in_picker")
+            )
+        },
         bottomBar = {
             PrimaryButton(
                 text = "Usar ${plural(selected.size, "selecionado", "selecionados")}",
-                onClick = { onConfirm(selected) },
+                onClick = { viewModel.setWorkoutExercises(selected) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("btn_confirm_exercise_picker")
@@ -82,9 +116,8 @@ fun ExercisePickerScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .toggleable(value = isChecked, role = Role.Checkbox) { checked ->
-                    selected = if (checked) selected + exercise.id else selected - exercise.id
-                }
+                .toggleable(value = isChecked, role = Role.Checkbox) { viewModel.setPickerSelected(exercise.id, it) }
+                .testTag("pick_${exercise.id}")
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Checkbox(checked = isChecked, onCheckedChange = null)
@@ -227,11 +260,12 @@ private fun ExerciseSearchList(
     onDismiss: () -> Unit,
     bottomBar: @Composable RowScope.() -> Unit,
     subtitle: String? = null,
+    search: MutableState<String> = rememberSaveable { mutableStateOf("") },
+    group: MutableState<MuscleGroup?> = rememberSaveable { mutableStateOf(null) },
+    aboveList: @Composable () -> Unit = {},
     row: @Composable (Exercise) -> Unit
 ) {
-    var search by rememberSaveable { mutableStateOf("") }
-    var group by rememberSaveable { mutableStateOf<MuscleGroup?>(null) }
-    val filtered = remember(exercises, search, group) { exercises.matching(search, group) }
+    val filtered = remember(exercises, search.value, group.value) { exercises.matching(search.value, group.value) }
 
     BackHandler(onBack = onDismiss)
 
@@ -252,14 +286,15 @@ private fun ExerciseSearchList(
                 )
             }
             SearchField(
-                value = search,
-                onValueChange = { search = it },
+                value = search.value,
+                onValueChange = { search.value = it },
                 placeholder = "Buscar exercício",
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("input_search_picker")
             )
-            MuscleFilterRow(selected = group, onSelect = { group = it })
+            MuscleFilterRow(selected = group.value, onSelect = { group.value = it })
+            aboveList()
             LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                 if (filtered.isEmpty()) {
                     item {

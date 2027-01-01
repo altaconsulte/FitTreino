@@ -133,6 +133,10 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _exerciseEditing = MutableStateFlow<Exercise?>(null)
     val exerciseEditing: StateFlow<Exercise?> = _exerciseEditing.asStateFlow()
 
+    /** Nome e grupo com que um exercício novo começa preenchido. */
+    private val _newExerciseStart = MutableStateFlow<Pair<String, MuscleGroup?>>("" to null)
+    val newExerciseStart: StateFlow<Pair<String, MuscleGroup?>> = _newExerciseStart.asStateFlow()
+
     // Exercise Deletion Conflict
     private val _exercisePendingDelete = MutableStateFlow<Exercise?>(null)
     val exercisePendingDelete: StateFlow<Exercise?> = _exercisePendingDelete.asStateFlow()
@@ -162,6 +166,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     private val _showExercisePickerForWorkout = MutableStateFlow(false)
     val showExercisePickerForWorkout: StateFlow<Boolean> = _showExercisePickerForWorkout.asStateFlow()
 
+    private val _pickerSelection = MutableStateFlow<Set<String>>(emptySet())
+    val pickerSelection: StateFlow<Set<String>> = _pickerSelection.asStateFlow()
+
+    /** Exercícios criados sem sair da escolha, do mais novo para o mais antigo. */
+    private val _createdInPicker = MutableStateFlow<List<String>>(emptyList())
+    val createdInPicker: StateFlow<List<String>> = _createdInPicker.asStateFlow()
+
     // Workout Deletion Dialog
     private val _workoutPendingDelete = MutableStateFlow<Workout?>(null)
     val workoutPendingDelete: StateFlow<Workout?> = _workoutPendingDelete.asStateFlow()
@@ -186,13 +197,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _visitEditing = MutableStateFlow<Visit?>(null)
     val visitEditing: StateFlow<Visit?> = _visitEditing.asStateFlow()
-
-    // Alunos: a lista, e a referência aberta por cima dela
-    private val _showStudents = MutableStateFlow(false)
-    val showStudents: StateFlow<Boolean> = _showStudents.asStateFlow()
-
-    private val _studentInView = MutableStateFlow<String?>(null)
-    val studentInView: StateFlow<String?> = _studentInView.asStateFlow()
 
     // Correção de um treino feito
     private val _sessionDraft = MutableStateFlow<SessionDraft?>(null)
@@ -298,8 +302,9 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     // --- Exercise Library Actions ---
 
-    fun openCreateExercise() {
+    fun openCreateExercise(name: String = "", group: MuscleGroup? = null) {
         _exerciseEditing.value = null
+        _newExerciseStart.value = name to group
         _showExerciseEditor.value = true
     }
 
@@ -315,7 +320,8 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun saveExercise(exercise: Exercise) {
         viewModelScope.launch {
-            val result = if (_exerciseEditing.value == null) {
+            val isNew = _exerciseEditing.value == null
+            val result = if (isNew) {
                 repository.addExercise(exercise)
             } else {
                 repository.updateExercise(exercise)
@@ -323,7 +329,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
             if (result.isSuccess) {
                 _showExerciseEditor.value = false
                 _exerciseEditing.value = null
-                postFeedback("Exercício salvo com sucesso!")
+                if (isNew && _showExercisePickerForWorkout.value) {
+                    _createdInPicker.value = listOf(exercise.id) + _createdInPicker.value
+                    _pickerSelection.value += exercise.id
+                    postFeedback("Exercício criado e já marcado.")
+                } else {
+                    postFeedback("Exercício salvo com sucesso!")
+                }
             } else {
                 postFeedback(result.exceptionOrNull()?.message ?: "Erro ao salvar exercício.")
             }
@@ -412,7 +424,13 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openExercisePickerForWorkout() {
+        _pickerSelection.value = _editorWorkoutRefs.value.map { it.exercicioId }.toSet()
+        _createdInPicker.value = emptyList()
         _showExercisePickerForWorkout.value = true
+    }
+
+    fun setPickerSelected(exerciseId: String, selected: Boolean) {
+        _pickerSelection.value = if (selected) _pickerSelection.value + exerciseId else _pickerSelection.value - exerciseId
     }
 
     fun dismissExercisePickerForWorkout() {
@@ -655,19 +673,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         postFeedback("Visita excluída.") { repository.saveVisit(visit) }
     }
 
-    fun openStudents() {
-        _showStudents.value = true
-    }
-
-    fun openStudent(reference: String) {
-        _studentInView.value = reference
-    }
-
-    /** Da página de um aluno volta para a lista, e dela para Visitas. */
-    fun closeStudents() {
-        if (_studentInView.value != null) _studentInView.value = null else _showStudents.value = false
-    }
-
     /** Abre como visita o treino que um aluno fez e enviou, para conferir, avaliar e salvar. */
     private fun receiveSession(session: WorkoutSession) {
         val saved = repository.visits.value.find { it.treino?.id == session.id }
@@ -744,8 +749,6 @@ class FitTreinoViewModel(application: Application) : AndroidViewModel(applicatio
         _viewingWorkout.value = null
         _showActiveWorkout.value = false
         _showProgress.value = false
-        _studentInView.value = null
-        _showStudents.value = false
         _showSettingsDialog.value = false
         _showQrDialog.value = false
         _currentTab.value = BottomTab.COMPARTILHAR

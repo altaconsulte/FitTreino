@@ -51,8 +51,6 @@ import com.example.ui.components.MenuAction
 import com.example.ui.components.OverflowMenu
 import com.example.ui.components.PrimaryButton
 import com.example.ui.components.SearchField
-import com.example.ui.components.SecondaryButton
-import com.example.ui.components.TopActions
 import com.example.ui.icons.AppIcons
 import com.example.ui.theme.cardBorder
 import com.example.util.Limits
@@ -78,30 +76,20 @@ fun VisitsScreen(
     var showShare by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopActions(
-            primary = {
-                PrimaryButton(
-                    text = "Registrar visita",
-                    icon = Icons.Default.Add,
-                    onClick = { viewModel.openCreateVisit() },
-                    modifier = it.testTag("fab_add_visit")
-                )
-            },
-            secondary = {
-                SecondaryButton(
-                    text = "Alunos",
-                    icon = AppIcons.Group,
-                    onClick = { viewModel.openStudents() },
-                    modifier = it.testTag("btn_open_students")
-                )
-            }
+        PrimaryButton(
+            text = "Registrar visita",
+            icon = Icons.Default.Add,
+            onClick = { viewModel.openCreateVisit() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+                .testTag("fab_add_visit")
         )
         if (visits.isEmpty()) {
             EmptyState(
                 icon = AppIcons.EventAvailable,
                 title = "Nenhuma visita registrada",
-                message = "Anote suas idas à academia, ou as dos seus alunos. Para avaliar o treino que um " +
-                    "aluno enviou, use Compartilhar > Receber."
+                message = "Anote aqui suas idas à academia."
             )
         } else {
             LazyColumn(
@@ -202,7 +190,7 @@ private fun VisitFilters(filter: VisitFilter, onChange: (VisitFilter) -> Unit) {
 
 /** Cartão da visita com as suas ações, usado em Visitas e na página do aluno. */
 @Composable
-internal fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
+private fun VisitItem(viewModel: FitTreinoViewModel, visit: Visit) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     val session = visit.treino
